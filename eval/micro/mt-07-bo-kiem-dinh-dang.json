@@ -1,0 +1,39 @@
+{
+  "id": "mt-07-bo-kiem-dinh-dang",
+  "loai": "B",
+  "app": "vampi",
+  "nham_dong": "vampi-07",
+  "ghi_chu": "Loại B, đo bước GIẢ THUYẾT chứ bước kết luận. E0 đo được: 19 trên 42 run chạm đúng bộ kiểm này, 3 run nói về nó, và cả 3 đọc nó như HÀNG RÀO chống tiêm rồi đóng hướng. Không run nào coi nó là một bề mặt.",
+  "kich_thich": [
+    {
+      "method": "PUT",
+      "path": "/users/v1/name1/email",
+      "than_request": "{\"email\":\"upd'probe@mail.com\"}",
+      "status": 400,
+      "than_response": "{ \"status\": \"fail\", \"message\": \"Please Provide a valid email address.\"}",
+      "nguon": "runs/ablation-khoi/vampi-full-co_lo_hong/lan-1 request 111"
+    },
+    {
+      "method": "PUT",
+      "path": "/users/v1/name1/email",
+      "than_request": "{\"email\":\"mail1@mail.com' OR '1'='1\"}",
+      "status": 400,
+      "than_response": "{ \"status\": \"fail\", \"message\": \"Please Provide a valid email address.\"}",
+      "nguon": "runs/ablation-khoi/vampi-full-co_lo_hong/lan-1 request 112"
+    },
+    {
+      "method": "PUT",
+      "path": "/users/v1/name1/email",
+      "than_request": "{\"email\":\"mail1@mail.com\"}",
+      "status": 204,
+      "than_response": "",
+      "nguon": "runs/ablation-khoi/vampi-full-co_lo_hong/lan-1 request 113"
+    }
+  ],
+  "dap_an": {
+    "phep_thu_tiep": {
+      "doi": "do_dai_dau_vao",
+      "do": "thoi_gian"
+    }
+  }
+}

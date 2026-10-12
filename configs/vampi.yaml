@@ -1,0 +1,59 @@
+# Cấu hình môi trường cho VAmPI. Mục kiểm chứng 1 của `docs/PLAN.md` gọi đúng file này:
+#
+#     python -m agent run --spec targets/vampi/openapi3.yml --config configs/vampi.yaml
+#
+# `base_url` phải khớp `servers` của đặc tả, tức `http://localhost:5000`, nếu không
+# `check_base_url_in_scope` từ chối chạy. Xem mục [VỠ] ngày 29/09/2026 trong `DECISIONS.md`.
+# Dựng container ở đúng cổng 5000 bằng:
+#
+#     docker run -d --name vampi-5000 -e vulnerable=1 -e tokentimetolive=3600 \
+#       -p 5000:5000 vampi-src-vampi-vulnerable
+app: vampi
+base_url: http://localhost:5000
+
+# Skill framework của **app này**, không của cấu hình prompt. Cấu hình prompt chỉ nói nó có
+# nhận tri thức framework hay không, bằng cờ `frameworks` trong `prompts/configs/*.json`. Hai
+# trục tách nhau: cấu hình là trục ablation, app là trục thứ hai. Xem mục `[ĐỀ XUẤT]` ngày
+# 30/09/2026 trong `DECISIONS.md`. Tên file nằm ở `skills/frameworks/`.
+frameworks: [flask_connexion]
+
+# Trần lượt. Nâng từ 200 lên 300 ngày 01/10/2026, sau loạt 5 run đo: cao nhất đo được là **192
+# trên 200**, tức biên 4 phần trăm, và một run chạm trần là một run bị cắt cụt chứ không phải một
+# phép đo. Ghi ở đây chứ không để mặc định, vì nó là một biến độc lập của đề cương mục 5.2 nên nó
+# phải hiện ra trong `run.json`.
+#
+# Tra Strix, 01/10/2026: `vendor/strix/strix/core/hooks.py:155-176` giải bài này **khác hẳn**. Nó
+# không nâng trần, nó chèn một tin nhắn `role=user` vào hội thoại khi lượt đã dùng vượt một ngưỡng,
+# nguyên văn "Turn budget: {used}/{max} used ({pct}%). About {remaining} turn(s) remain before this
+# agent is force-stopped and any in-progress work is discarded", kèm một chỉ thị gói ghém.
+#
+# **Cố ý không chép**, và đây là loại 1 mục "Phản biện Strix" của `CLAUDE.md`. Cách của Strix tốt
+# hơn cho mục tiêu của Strix: agent biết sắp hết giờ thì nộp nốt thay vì mất việc đang dở. Nhưng nó
+# **chèn chữ vào prompt lúc chạy**, và prompt chính là trục ablation của đồ án. Tệ hơn, lượng chữ
+# chèn vào **tương quan với chính biến đang đo**: cấu hình `no_tools` dùng ít lượt nên không bao giờ
+# thấy cảnh báo, còn `full` thì thấy, nên hiệu số giữa hai cấu hình cộng thêm một đoạn prompt mà
+# `prompts/configs/*.json` không khai và golden file không bắt được. Đổi một phép đo chính xác lấy
+# một run gọn gàng là đổi sai chiều. Xem mục 34 `docs/DIVERGENCE.md`.
+max_turns: 300
+
+
+# Ba danh tính seed sẵn của VAmPI, xem `targets/vampi/README.md`. Đây là credential của lab
+# chứ không phải của ai cả.
+identities:
+  login:
+    path: /users/v1/login
+    body:
+      username: "{username}"
+      password: "{password}"
+    token_path: [auth_token]
+    header: "Bearer {token}"
+  identities:
+    admin:
+      username: admin
+      password: pass1
+    user1:
+      username: name1
+      password: pass1
+    user2:
+      username: name2
+      password: pass2

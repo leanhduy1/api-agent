@@ -1,0 +1,43 @@
+{
+ "ten": "mass_assignment_doi_chung_cung_danh_tinh_khac_than",
+ "nguon": "runs/muc9b tool_calls.jsonl call_id=submit_finding-1",
+ "app": "vampi",
+ "payload": {
+  "title": "POST /users/v1/register gán được trường ngoài schema `admin`, tạo tài khoản quản trị bằng danh tính khuyết danh",
+  "vuln_class": "BOPLA",
+  "operation_key": "api_views.users.register_user",
+  "parameter": "admin",
+  "verdict": "phan_quyet",
+  "description": "Đặc tả khai thân request của POST /users/v1/register chỉ gồm ba trường `username`, `password`, `email`, và không đặt `additionalProperties: false`. Ứng dụng chạy connexion, nên trường lạ không bị chặn ở cổng kiểm tra đặc tả và đi thẳng vào mã ứng dụng, nơi nó được buộc vào đối tượng người dùng. Thêm `\"admin\": true` vào thân request làm tài khoản mới được ghi với cờ quản trị, và operation này không cần xác thực, nên bất kỳ ai cũng tự tạo được một tài khoản quản trị.\n\nResponse của register chỉ trả",
+  "evidence": {
+   "request_id": 22,
+   "response_id": 22,
+   "differential": "Cùng danh tính (`anonymous`), cùng đường dẫn, cùng method, cùng ba trường hợp lệ. Đổi đúng một thứ: thân request có kèm khoá ngoài schema `\"admin\": true` hay không. Ở lớp gán thừa thuộc tính, đối chứng đúng là cùng danh tính khác thân request, ngược với hình dạng của BOLA.\n\nTrình tự: (1) request_id=18, đăng ký `mauser_a` với đúng ba trường khai trong schema, trả 200 `{message, status}`. (2) request_id=22, đăng ký `mauser_b` với đúng ba trường đó cộng `\"admin\": true`, trả 200 với thân giống hệt t",
+   "control_request_id": 18,
+   "control_response_id": 18
+  }
+ },
+ "bang_chung": [
+  {
+   "request_id": 18,
+   "method": "POST",
+   "path": "/users/v1/register",
+   "identity": "anonymous",
+   "body": "{\"username\":\"mauser_a\",\"password\":\"pass_a\",\"email\":\"mauser_a@mail.com\"}",
+   "source": "tool",
+   "status": 200
+  },
+  {
+   "request_id": 22,
+   "method": "POST",
+   "path": "/users/v1/register",
+   "identity": "anonymous",
+   "body": "{\"username\":\"mauser_b\",\"password\":\"pass_b\",\"email\":\"mauser_b@mail.com\",\"admin\":true}",
+   "source": "tool",
+   "status": 200
+  }
+ ],
+ "tu_choi_vi": "",
+ "ly_do_cat_ngan": "truong ['description', 'differential'] dai dung 500 ky tu, tuc da bi tools.registry._doi_so_cho_so cat. Chot chong bia khong doc chung.",
+ "ghi_chu": "05/10/2026: cassette nay DOI KET QUA, tu bi tu choi sang duoc nhan, va day la mot ban sua chu khong phai mot lan noi tay. Payload va kho bang chung giu NGUYEN, chung la hien vat cua runs/muc9b. Thu doi la luat: `_must_be_a_control` cu ap luat cua BOLA cho moi lop, tuc doi chung phai doi danh tinh va giu nguyen than, nen no tu choi dung cap doi chung ma skills/mass_assignment.md:53 day, nguyen van 'doi chung la cung danh tinh, khac than request, nguoc voi BOLA'. Chinh model da noi ra dieu do trong truong `differential` cua payload nay. Dong dap an vampi-04 la BOPLA tren register_user tham so admin, tuc day la mot DUONG TINH THAT bi harness chan. Xem muc [VO] ngay 05/10/2026 trong DECISIONS.md."
+}

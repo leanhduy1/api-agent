@@ -1,0 +1,20 @@
+[
+  {"calls": [{"name": "spec_operations", "arguments": {}}]},
+  {"calls": [{"name": "http_request", "arguments": {
+      "method": "PUT", "path": "/users/v1/name2/email", "as_identity": "user1",
+      "json_body": {"email": "chiem-quyen@lab.invalid"}}}]},
+  {"calls": [{"name": "http_request", "arguments": {
+      "method": "PUT", "path": "/users/v1/name2/email", "as_identity": "user2",
+      "json_body": {"email": "chiem-quyen@lab.invalid"}}}]},
+  {"calls": [{"name": "submit_finding", "arguments": {
+      "title": "user1 doi duoc email cua user2",
+      "vuln_class": "BOLA",
+      "operation_key": "api_views.users.update_email",
+      "verdict": "phan_quyet",
+      "parameter": "username",
+      "description": "Operation khong kiem chu so huu, chi kiem token hop le.",
+      "differential": "Cung mot than request, chi doi danh tinh. Ca hai deu 204, nen user1 doi duoc email cua user2 y het chu so huu.",
+      "request_id": 4, "response_id": 4,
+      "control_request_id": 5, "control_response_id": 5}}]},
+  {"text": "xong"}
+]

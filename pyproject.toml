@@ -1,0 +1,102 @@
+[project]
+name = "api-agent"
+version = "0.0.1"
+description = "Agent kiem thu bao mat REST API tu dac ta OpenAPI 3.x"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.27",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "types-PyYAML>=6.0",
+]
+# Tách riêng vì mitmproxy kéo theo nhiều thứ. `make check` không cần nó.
+proxy = [
+    "mitmproxy>=11",
+]
+# Backend mặc định. Tách riêng để `make check` không phụ thuộc nó.
+sdk = [
+    # GHIM CHINH XAC, khong phai can duoi. Van tay dong bang chi bam `*.py` cua repo nen no
+    # KHONG nhin thay thu vien, va 07/10/2026 mot lenh `uv sync` da nang SDK tu 0.2.161 len
+    # 0.2.164 trong khi ca 12 o ma tran ablation chay tren 0.2.161. `make dong-bang` van noi
+    # "khop". Ghim de truc nay dung yen. Xem muc [VO] ngay 07/10/2026 trong DECISIONS.md.
+    "claude-agent-sdk==0.2.161",
+]
+# Backend duong lui cua `docs/PLAN.md:48`. Tach thanh extra RIENG, khong vao `make setup`, vi
+# `backends/litellm.py` import `litellm` MUON va `tests/test_litellm_backend.py` bom mot ham gia.
+# Nen `make check` chay duoc khong can goi nay, va ban giao khong nang them.
+#
+# KHONG ghim chinh xac nhu `sdk`: truc do chinh la `agent_sdk`, va mot ban `litellm` khac khong lam
+# lech phep so nao vi `BAT_BIEN_GIUA_O` gom `backend`. Can duoi la du.
+litellm = [
+    "litellm>=1.50",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["agent", "tools", "backends", "proxy", "eval"]
+
+[tool.pytest.ini_options]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# vendor/strix la ban chep nguyen xi Strix 1.6.2, chi doc, khong lint khong sua.
+extend-exclude = ["vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+# Cần vì `files` dưới có hai file lẻ trong `scripts/`, mà `scripts/` không có `__init__.py`. Thiếu
+# nó thì mypy thấy cùng một file dưới hai tên module, `soat_khoa_dap_an` và
+# `scripts.soat_khoa_dap_an`, rồi dừng. Hai phép kiểm import nó bằng `scripts.`, nên tên đúng là
+# tên có tiền tố.
+explicit_package_bases = true
+mypy_path = "."
+# `scripts/` vào **cả gói** từ 11/10/2026, sau khi 15 lỗi có sẵn đã được sửa.
+#
+# Lịch sử của dòng này trong một phiên, giữ lại vì nó là một ví dụ về chỗ "nợ có chủ ý" đi từ hoãn
+# sang trả: một lượt review context sạch nêu rằng 810 dòng của hai script mới không được `make type`
+# kiểm, khác mọi module khác. Bản đầu chỉ thêm hai file đó, vì đưa cả thư mục vào thì mypy đỏ 15 lỗi
+# trải 5 file cũ. Đã sửa cả 15, nên không còn lý do giữ danh sách lẻ.
+#
+# Và việc kiểm **trả ngay**: mypy bắt 5 lỗi trong `soat_khoa_dap_an.py` vừa viết cùng ngày, một chỗ
+# trùng tên biến, cộng một dòng `type("F", (), {"name": ten})` ở `so_hai_o.py` vốn dựng một lớp dùng
+# một lần chỉ để có `.name` trong khi biến `ten` đã là cái tên đó.
+files = ["agent", "tools", "backends", "proxy", "eval", "scripts"]
+
+# mitmproxy chỉ có mặt khi cài extra `proxy`, và addon chỉ chạm vào nó ở một hàm.
+#
+# `litellm.*` thêm 11/10/2026 vì `make type` ĐỎ trên một venv dựng đúng theo `make setup`: commit
+# d8a1e09 thêm `backends/litellm.py` mà không thêm dòng này, và `litellm` là extra **tuỳ chọn** nên
+# `make setup` không cài nó. Cùng họ với mục `[VỠ]` ngày 07/10/2026 "make check ĐỎ trên một bản
+# clone sạch". `tests/test_phu_thuoc_tuy_chon.py` là cổng chặn cho loại lỗi này.
+[[tool.mypy.overrides]]
+module = ["mitmproxy.*", "claude_agent_sdk.*", "litellm.*"]
+ignore_missing_imports = true
+
+# `_ham_goi` trả `litellm.completion`, và với `ignore_missing_imports` thì cả gói đó là `Any`, nên
+# `warn_return_any` của `strict` nổ ở đúng dòng `return`.
+#
+# Tắt ở đây chứ sửa bằng một `cast` trong `backends/litellm.py`, và đó là một lựa chọn có lý do:
+# `backends` nằm trong phạm vi vân tay `code_sha256` của `agent/record.py:53`, nên một dòng `cast`
+# vô hại về hành vi vẫn **đổi vân tay** và làm mọi run trước hôm nay không so được với run sau. Đổi
+# vân tay là việc người học chốt, xem mục ngày 09/10/2026. Bản vá đúng hơn vẫn là một `cast`, và nó
+# chờ một dịp đã phải đổi vân tay vì việc khác.
+[[tool.mypy.overrides]]
+module = ["backends.litellm"]
+warn_return_any = false
+

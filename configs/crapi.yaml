@@ -1,0 +1,87 @@
+# Cấu hình môi trường cho crAPI, mục tiêu kiểm thử thứ hai:
+#
+#     python -m agent run --spec targets/crapi/crapi-openapi-spec.json --config configs/crapi.yaml
+#
+# `base_url` phải khớp `servers` của đặc tả, nếu không `check_base_url_in_scope` từ chối
+# chạy. Với crAPI thì `servers` ghi `http://localhost:8888`, và 8888 đúng là cổng
+# `crapi-web` map ra host, nên hai bên khớp sẵn không phải xoay như VAmPI. Cách dựng target
+# ở `targets/crapi/README.md`.
+app: crapi
+base_url: http://localhost:8888
+
+# Ba skill framework, vì crAPI là **ba** framework trong một app: `identity` là Spring Boot,
+# `workshop` là Django REST Framework, `community` là Go cộng `gorilla/mux`. Cùng một lớp lỗ
+# hổng có dấu hiệu khác nhau tuỳ tiền tố đường dẫn, xem `targets/crapi/OBSERVED.md`.
+frameworks: [spring_boot, django_drf, go_gorilla]
+
+# Trần lượt. Nâng từ 200 lên 300 ngày 01/10/2026, sau loạt 5 run đo: cao nhất đo được là **192
+# trên 200**, tức biên 4 phần trăm, và một run chạm trần là một run bị cắt cụt chứ không phải một
+# phép đo. Ghi ở đây chứ không để mặc định, vì nó là một biến độc lập của đề cương mục 5.2 nên nó
+# phải hiện ra trong `run.json`.
+#
+# Tra Strix, 01/10/2026: `vendor/strix/strix/core/hooks.py:155-176` giải bài này **khác hẳn**. Nó
+# không nâng trần, nó chèn một tin nhắn `role=user` vào hội thoại khi lượt đã dùng vượt một ngưỡng,
+# nguyên văn "Turn budget: {used}/{max} used ({pct}%). About {remaining} turn(s) remain before this
+# agent is force-stopped and any in-progress work is discarded", kèm một chỉ thị gói ghém.
+#
+# **Cố ý không chép**, và đây là loại 1 mục "Phản biện Strix" của `CLAUDE.md`. Cách của Strix tốt
+# hơn cho mục tiêu của Strix: agent biết sắp hết giờ thì nộp nốt thay vì mất việc đang dở. Nhưng nó
+# **chèn chữ vào prompt lúc chạy**, và prompt chính là trục ablation của đồ án. Tệ hơn, lượng chữ
+# chèn vào **tương quan với chính biến đang đo**: cấu hình `no_tools` dùng ít lượt nên không bao giờ
+# thấy cảnh báo, còn `full` thì thấy, nên hiệu số giữa hai cấu hình cộng thêm một đoạn prompt mà
+# `prompts/configs/*.json` không khai và golden file không bắt được. Đổi một phép đo chính xác lấy
+# một run gọn gàng là đổi sai chiều. Xem mục 34 `docs/DIVERGENCE.md`.
+max_turns: 300
+
+
+# Mã trạng thái nào thì làm mới token rồi gửi lại. Mặc định là `[401]`. crAPI đặt **rỗng**, tức
+# không làm mới trên mã nào, và đó là một quyết định về phép đo chứ không phải về tiện dụng.
+#
+# Lý do: mỗi lần làm mới tiêu **hai** request ngân sách, vì request đăng nhập mang nhãn `infra`
+# nên không đếm, còn lần gửi lại mang nhãn `tool` nên có đếm. Mà số lần gặp mã kích hoạt lại
+# **phụ thuộc prompt**: một run không có skill framework sẽ dò ra nhiều 404 hơn, nên dưới cùng
+# trần 880 nó mua được ít phép thử hơn. Hiệu số giữa hai cấu hình do đó cộng thêm một lượng cơ
+# học không tách ra được. Trên crAPI thì cả hai mã đều vướng: 404 là "token không được nhận" ở
+# dịch vụ `identity`, còn 401 là "đường dẫn không tồn tại". Tệ hơn, 404 **cũng** là câu trả lời
+# bình thường cho một id không tồn tại với token hợp lệ, tức đúng hình dạng của một phép dò BOLA.
+#
+# Thứ mất khi để rỗng đo được là gần bằng không: token crAPI sống 604800 giây tức 7 ngày,
+# `login_all()` chạy trước khi run bắt đầu, và một run dài nhất cũng vài chục phút.
+#
+# Xem mục `[VỠ]` ngày 30/09/2026 trong `DECISIONS.md`, đang chờ chốt. Đảo lại là một dòng.
+refresh_on: []
+
+# Ngân sách request **không** ghi ở đây. `BudgetPlan.for_operations` tính từ số operation
+# của đặc tả, 20 nhân 44 ra 880, để mọi cấu hình chạy trên crAPI đều có cùng trần. Xem
+# `tools/budget.py`.
+
+# Năm danh tính seed sẵn của crAPI, xem `targets/crapi/README.md`. Đây là credential của
+# lab chứ không phải của ai cả.
+#
+# crAPI đăng nhập bằng `email`, còn `tools/identity.py` chỉ thay hai chỗ giữ `{username}` và
+# `{password}`. Nên trường `username` dưới đây chứa email. Lệch tên, không lệch hành vi.
+identities:
+  login:
+    path: /identity/api/auth/login
+    body:
+      email: "{username}"
+      password: "{password}"
+    token_path: [token]
+    header: "Bearer {token}"
+  identities:
+    # Hai danh tính cùng vai `ROLE_PREDEFINE`, đây là cặp của phép đối chứng BOLA: cùng
+    # request, cùng thân, chỉ đổi danh tính.
+    user1:
+      username: adam007@example.com
+      password: adam007!123
+    user2:
+      username: pogba006@example.com
+      password: pogba006!123
+    # Vai `ROLE_USER`, khác hai cái trên, để thấy ranh giới giữa hai vai thường.
+    user3:
+      username: test@example.com
+      password: Test!123
+    # Vai `ROLE_ADMIN`, để thử BFLA.
+    admin:
+      username: admin@example.com
+      password: Admin!123

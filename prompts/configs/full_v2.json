@@ -1,0 +1,41 @@
+{
+  "name": "full_v2",
+  "description": "Giống `full` cộng 2 khối: `v2/bo_kiem_dau_vao`, `v2/nhanh_that_bai`. NHÁNH THÍ NGHIỆM của một vòng cải thiện, KHÔNG phải cấu hình để dùng thật. Cấu hình để dùng là `full`.",
+  "blocks": [
+    "role",
+    "scope",
+    "spec_reasoning",
+    "method",
+    "resource_graph",
+    "identity",
+    "differential_testing",
+    "evidence",
+    "response_misreading",
+    "closure",
+    "severity",
+    "finding_granularity",
+    "coordination",
+    "reporting",
+    "budget",
+    "budget_discipline",
+    "v2/nhanh_that_bai",
+    "v2/bo_kiem_dau_vao"
+  ],
+  "skills": [
+    "bola",
+    "broken_auth_jwt",
+    "mass_assignment",
+    "data_exposure",
+    "resource_consumption",
+    "bfla",
+    "business_flow",
+    "race_conditions",
+    "ssrf",
+    "misconfiguration",
+    "inventory",
+    "sql_injection",
+    "nosql_injection",
+    "file_upload"
+  ],
+  "frameworks": true
+}

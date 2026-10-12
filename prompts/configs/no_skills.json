@@ -1,0 +1,24 @@
+{
+  "name": "no_skills",
+  "description": "16 khối, không nạp skill nào.",
+  "blocks": [
+    "role",
+    "scope",
+    "spec_reasoning",
+    "method",
+    "resource_graph",
+    "identity",
+    "differential_testing",
+    "evidence",
+    "response_misreading",
+    "closure",
+    "severity",
+    "finding_granularity",
+    "coordination",
+    "reporting",
+    "budget",
+    "budget_discipline"
+  ],
+  "skills": [],
+  "frameworks": false
+}

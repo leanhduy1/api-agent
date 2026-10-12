@@ -1,0 +1,11 @@
+{
+  "name": "minimal",
+  "description": "3 khối, không nạp skill nào.",
+  "blocks": [
+    "role",
+    "scope",
+    "reporting"
+  ],
+  "skills": [],
+  "frameworks": false
+}

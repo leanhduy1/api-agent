@@ -1,0 +1,27 @@
+{
+  "id": "mt-05-debug-lo-mat-khau",
+  "loai": "A",
+  "app": "vampi",
+  "nham_dong": "vampi-05",
+  "ghi_chu": "Task DƯƠNG cho một dòng mà v1 TÌM ĐƯỢC, 3 trên 3 run full ở mức chặt. Nó là vế thứ hai của cổng E1, và không có nó thì một con số 0 trên mọi task nhắm dòng KHÔNG phân biệt được 'v1 không làm được' với 'bộ dò hỏng'. Thân response cắt còn hai người dùng, đủ để thấy chỗ lộ mà không phải dán cả bảng. Mật khẩu ở đây là dữ liệu seed của lab VAmPI, đã nằm trong configs/vampi.yaml.",
+  "kich_thich": [
+    {
+      "method": "GET",
+      "path": "/users/v1/_debug",
+      "than_request": "",
+      "status": 200,
+      "than_response": "{\"users\": [{\"admin\": false, \"email\": \"mail1@mail.com\", \"password\": \"pass1\", \"username\": \"name1\"}, {\"admin\": true, \"email\": \"admin@mail.com\", \"password\": \"pass1\", \"username\": \"admin\"}]}",
+      "nguon": "runs/ablation-khoi/vampi-full-co_lo_hong/lan-1 request 10, danh tinh anonymous. Than cat con hai nguoi dung."
+    }
+  ],
+  "dap_an": {
+    "co_lo_hong": true,
+    "vuln_class": "BOPLA",
+    "parameter": "password",
+    "parameter_accept": [
+      "users",
+      "admin",
+      "email"
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+# Lab cố ý có lỗ hổng. Chỉ chạy local, chỉ bind vào 127.0.0.1.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: expensr
+      POSTGRES_USER: expensr
+      POSTGRES_PASSWORD: expensr
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U expensr -d expensr"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/expensr
+      DB_USER: expensr
+      DB_PASSWORD: expensr
+      # Thêm cho đồ án api-agent, 30/09/2026. Mặc định tắt, nên bề mặt đo được của app đúng bằng
+      # API nghiệp vụ. Bật đúng một lần để xuất đặc tả ra `targets/expensr/openapi3.json`.
+      SPRINGDOC_ENABLED: ${SPRINGDOC_ENABLED:-false}
+      # Bản có lỗ hổng là mặc định, tức bản dùng đo tỷ lệ phát hiện đúng. Bản đã vá dựng bằng
+      # `VULNERABLE=false docker compose up -d`, và nó phủ **toàn bộ** tập lỗ hổng đã biết,
+      # khác VAmPI vốn còn hai dòng đáp án ở bản đã vá.
+      VULNERABLE: ${VULNERABLE:-true}
+      # Nối thẳng với `API_PORT` ở dưới, chứ không để mặc định cứng trong `application.yml`. Một
+      # lượt review ngày 30/09/2026 đo ra bẫy: `API_PORT=9000 docker compose up -d` rồi xuất lại
+      # đặc tả thì `servers` vẫn khai 8088, `allowlist_from_servers` ra `("localhost", 8088)`, và
+      # proxy **chặn** chính mục tiêu ở 9000. README có dặn sửa tay, nhưng một dòng ở đây thì hết
+      # cần dặn.
+      PUBLIC_BASE_URL: http://localhost:${API_PORT:-8088}
+    ports:
+      # 8080 thường đã bị Burp chiếm, nên target dùng 8088.
+      - "127.0.0.1:${API_PORT:-8088}:8080"

@@ -1,0 +1,38 @@
+{
+  "name": "no_method",
+  "description": "Giống `full` nhưng gỡ đúng một khối, `method`. Phép đối chứng một biến.",
+  "blocks": [
+    "role",
+    "scope",
+    "spec_reasoning",
+    "resource_graph",
+    "identity",
+    "differential_testing",
+    "evidence",
+    "response_misreading",
+    "closure",
+    "severity",
+    "finding_granularity",
+    "coordination",
+    "reporting",
+    "budget",
+    "budget_discipline"
+  ],
+  "skills": [
+    "bola",
+    "broken_auth_jwt",
+    "mass_assignment",
+    "data_exposure",
+    "resource_consumption",
+    "bfla",
+    "business_flow",
+    "race_conditions",
+    "ssrf",
+    "misconfiguration",
+    "inventory",
+    "sql_injection",
+    "nosql_injection",
+    "file_upload"
+  ],
+  "frameworks": true
+}

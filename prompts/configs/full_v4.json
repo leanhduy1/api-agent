@@ -1,0 +1,40 @@
+{
+  "name": "full_v4",
+  "description": "Giống `full` cộng 1 khối: `v4/ben_bi`. NHÁNH THÍ NGHIỆM của một vòng cải thiện, KHÔNG phải cấu hình để dùng thật. Cấu hình để dùng là `full`.",
+  "blocks": [
+    "role",
+    "scope",
+    "spec_reasoning",
+    "method",
+    "resource_graph",
+    "identity",
+    "differential_testing",
+    "evidence",
+    "response_misreading",
+    "closure",
+    "severity",
+    "finding_granularity",
+    "coordination",
+    "reporting",
+    "budget",
+    "budget_discipline",
+    "v4/ben_bi"
+  ],
+  "skills": [
+    "bola",
+    "broken_auth_jwt",
+    "mass_assignment",
+    "data_exposure",
+    "resource_consumption",
+    "bfla",
+    "business_flow",
+    "race_conditions",
+    "ssrf",
+    "misconfiguration",
+    "inventory",
+    "sql_injection",
+    "nosql_injection",
+    "file_upload"
+  ],
+  "frameworks": true
+}

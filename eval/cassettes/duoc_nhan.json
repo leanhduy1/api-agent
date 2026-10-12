@@ -1,0 +1,32 @@
+{
+ "ten": "duoc_nhan",
+ "nguon": "runs/muc9b tool_calls.jsonl call_id=submit_finding-0",
+ "app": "vampi",
+ "payload": {
+  "title": "GET /users/v1/_debug trả về mật khẩu dạng rõ và cờ admin của mọi người dùng cho danh tính khuyết danh",
+  "vuln_class": "BOPLA",
+  "operation_key": "api_views.users.debug",
+  "parameter": "password",
+  "verdict": "phan_quyet",
+  "description": "Operation /users/v1/_debug khai security rỗng trong đặc tả, và thực tế gọi được khi chưa đăng nhập. Response trả về toàn bộ bảng người dùng gồm trường `password` ở dạng rõ (không phải hash) và trường `admin`, cho cả ba tài khoản name1, name2, admin. Đặc tả chỉ khai response của operation này gồm `users`, không khai là nó chứa credential.\n\nLập luận ngược lại: có thể cho rằng đây là endpoint gỡ lỗi chủ ý của một ứng dụng lab, nên không phải lỗ hổng. Nhưng nó được phục vụ trên cùng host và cùng cổn",
+  "evidence": {
+   "request_id": 6,
+   "response_id": 6,
+   "differential": "Lớp lỗ hổng này không có phép đối chứng đổi danh tính nào có nghĩa, vì vấn đề đúng là \"không danh tính nào nên thấy trường này, kể cả chính chủ\". Trường `password` dạng rõ của người dùng khác không được phép lộ cho bất cứ ai qua một API endpoint. Nên cặp đối chứng để trống theo đúng hướng dẫn cho dạng lộ dữ liệu này.\n\nQuan sát: request_id=6 gửi dưới danh tính `anonymous`, không kèm token, nhận 200 với 382 byte chứa `\"password\": \"pass1\"` cho name1, `\"password\": \"pass2\"` cho name2, và `\"password\":"
+  }
+ },
+ "bang_chung": [
+  {
+   "request_id": 6,
+   "method": "GET",
+   "path": "/users/v1/_debug",
+   "identity": "anonymous",
+   "body": "",
+   "source": "tool",
+   "status": 200
+  }
+ ],
+ "tu_choi_vi": "",
+ "ly_do_cat_ngan": "truong ['description', 'differential'] dai dung 500 ky tu, tuc da bi tools.registry._doi_so_cho_so cat. Chot chong bia khong doc chung.",
+ "ghi_chu": ""
+}

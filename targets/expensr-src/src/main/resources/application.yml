@@ -1,0 +1,43 @@
+server:
+  port: 8080
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: expensr
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/expensr}
+    username: ${DB_USER:expensr}
+    password: ${DB_PASSWORD:expensr}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+# Thêm cho đồ án api-agent, 30/09/2026. Mặc định **tắt**, nên bề mặt đo được của app đúng bằng
+# API nghiệp vụ, không có thêm endpoint tài liệu. Bật bằng `SPRINGDOC_ENABLED=true` đúng một lần
+# để xuất đặc tả ra `targets/expensr/openapi3.json`, rồi tắt lại.
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    enabled: false
+
+app:
+  # Cờ bật tắt toàn bộ lỗ hổng của lab, thêm cho đồ án api-agent 30/09/2026. Đặt tên giống
+  # VAmPI có chủ ý, để ba app bật tắt theo cùng một hình dạng. Xem `config/VulnFlag.java`.
+  vulnerable: ${VULNERABLE:true}
+  # `servers` của đặc tả sinh ra, ghim để đặc tả không phụ thuộc header Host lúc xuất. Xem
+  # `config/OpenApiConfig.java`.
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8088}
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-please-at-least-32-bytes}
+    access-token-ttl-seconds: 900
+    refresh-token-ttl-seconds: 604800
+  seed:
+    enabled: ${SEED_ENABLED:true}
+
+logging:
+  level:
+    dev.expensr: DEBUG

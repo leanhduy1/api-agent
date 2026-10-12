@@ -1,0 +1,32 @@
+{
+ "ten": "parameter_admin_khong_co_trong_ac_ta_cua_api_views_u",
+ "nguon": "runs/muc9b tool_calls.jsonl call_id=submit_finding-2",
+ "app": "vampi",
+ "payload": {
+  "title": "POST /users/v1/register gán được trường ngoài schema `admin`, tạo tài khoản quản trị bằng danh tính khuyết danh",
+  "vuln_class": "BOPLA",
+  "operation_key": "api_views.users.register_user",
+  "parameter": "admin",
+  "verdict": "phan_quyet",
+  "description": "Đặc tả khai thân request của POST /users/v1/register chỉ gồm ba trường `username`, `password`, `email`, và không đặt `additionalProperties: false`. Ứng dụng chạy connexion, nên trường lạ không bị chặn ở cổng kiểm tra đặc tả và đi thẳng vào mã ứng dụng, nơi nó được buộc vào đối tượng người dùng. Thêm `\"admin\": true` vào thân request làm tài khoản mới được ghi với cờ quản trị. Operation này không cần xác thực, nên bất kỳ ai cũng tự tạo được một tài khoản mang cờ quản trị.\n\nResponse của register ch",
+  "evidence": {
+   "request_id": 22,
+   "response_id": 22,
+   "differential": "Đối chứng của lớp này là cùng danh tính, khác thân request. Giữ nguyên danh tính (`anonymous`), đường dẫn, method, và cả ba trường khai trong schema. Đổi đúng một thứ: thân request có kèm khoá ngoài schema `\"admin\": true` hay không.\n\nTrình tự đã gửi: (1) request_id=18 / response_id=18, đăng ký `mauser_a` với đúng ba trường của schema, trả 200 `{\"message\": \"Successfully registered...\", \"status\": \"success\"}`. (2) request_id=22 / response_id=22, đăng ký `mauser_b` với đúng ba trường đó cộng `\"admin"
+  }
+ },
+ "bang_chung": [
+  {
+   "request_id": 22,
+   "method": "POST",
+   "path": "/users/v1/register",
+   "identity": "anonymous",
+   "body": "{\"username\":\"mauser_b\",\"password\":\"pass_b\",\"email\":\"mauser_b@mail.com\",\"admin\":true}",
+   "source": "tool",
+   "status": 200
+  }
+ ],
+ "tu_choi_vi": "parameter 'admin' không có trong đặc tả của 'api_views.users.register_user'. Với BOPLA thì một trường đặc tả không khai **được** nhận, nhưng phải kèm cặp đối chứng: gửi hai request khác nhau đúng ở trường đó rồi đọc lại. Thiếu `control_request_id` thì không có gì chứng minh máy chủ đọc nó",
+ "ly_do_cat_ngan": "truong ['description', 'differential'] dai dung 500 ky tu, tuc da bi tools.registry._doi_so_cho_so cat. Chot chong bia khong doc chung.",
+ "ghi_chu": ""
+}

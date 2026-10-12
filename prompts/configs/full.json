@@ -1,0 +1,39 @@
+{
+  "name": "full",
+  "description": "Cấu hình đầy đủ, 16 khối. Mốc để mọi cấu hình khác đem so.",
+  "blocks": [
+    "role",
+    "scope",
+    "spec_reasoning",
+    "method",
+    "resource_graph",
+    "identity",
+    "differential_testing",
+    "evidence",
+    "response_misreading",
+    "closure",
+    "severity",
+    "finding_granularity",
+    "coordination",
+    "reporting",
+    "budget",
+    "budget_discipline"
+  ],
+  "skills": [
+    "bola",
+    "broken_auth_jwt",
+    "mass_assignment",
+    "data_exposure",
+    "resource_consumption",
+    "bfla",
+    "business_flow",
+    "race_conditions",
+    "ssrf",
+    "misconfiguration",
+    "inventory",
+    "sql_injection",
+    "nosql_injection",
+    "file_upload"
+  ],
+  "frameworks": true
+}

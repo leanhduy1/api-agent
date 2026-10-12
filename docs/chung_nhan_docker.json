@@ -1,0 +1,80 @@
+{
+  "_doc": [
+    "Chứng nhận cho ba phép kiểm cần Docker, thứ mà `make check` cố ý không gọi.",
+    "Không gõ tay file này. Nó chỉ sinh ra khi `scripts/chay_va_ghi.py` chạy phép kiểm và phép kiểm trả mã thoát 0.",
+    "`van_tay` là sha256 của nội dung các file trong `theo_doi` cộng chính đường dẫn của chúng.",
+    "`tests/test_chung_nhan.py` tính lại vân tay từ cây làm việc và đỏ khi lệch, tức khi một phụ thuộc đã đổi sau lần chạy xanh gần nhất.",
+    "Thêm một phụ thuộc mới: sửa `theo_doi` ở đây rồi chạy lại `make <ten>`. Vân tay đổi nên không quên được bước chạy lại.",
+    "`scripts/chay_va_ghi.py` nằm trong mọi `theo_doi`: sửa chính bộ ghi thì mọi chứng nhận hết hiệu lực, vì cách tính vân tay đổi theo nó.",
+    "Xem mục [ĐỀ XUẤT] ngày 01/10/2026 trong DECISIONS.md và mục 33 docs/DIVERGENCE.md.",
+    "`check-9b` khác ba mục kia: nó không tự chạy được, nó **chấm** một run thật đã có sẵn. Chạy `make check-9b RUN=runs/<id>`, và nó chỉ ghi chứng nhận khi run đó qua đủ 8 phép.",
+    "`chua_dat_duoc` nghĩa là phép kiểm **chưa bao giờ qua** và đó là sự thật đã biết, khác hẳn `van_tay: null` nghĩa là chưa ai chạy. Mục mang nhãn này không làm `make check` đỏ, nhưng nó phải nêu lý do, và `docs/CONFORMANCE.md` không được tuyên bố Qua cho mục nó phục vụ."
+  ],
+  "check-proxy": {
+    "chay_luc": "2026-10-12T11:08:58+07:00",
+    "ket_qua": "Tat ca deu qua.",
+    "lenh": "make check-proxy",
+    "theo_doi": [
+      "proxy/addon.py",
+      "proxy/policy.py",
+      "proxy/store.py",
+      "scripts/chay_va_ghi.py",
+      "scripts/check_proxy_e2e.sh",
+      "tools/http.py",
+      "tools/identity.py"
+    ],
+    "van_tay": "facca6489898455886a5e6e6a418ab44bb30d887de10ffb9b052ab9362633602"
+  },
+  "check-run": {
+    "chay_luc": "2026-10-12T11:09:12+07:00",
+    "ket_qua": "chung minh end-to-end tren muc tieu that chu khong chi bang phep kiem don vi.",
+    "lenh": "make check-run",
+    "theo_doi": [
+      "agent/__main__.py",
+      "agent/cli.py",
+      "agent/doi_chieu.py",
+      "agent/record.py",
+      "agent/runner.py",
+      "agent/tools.py",
+      "backends/base.py",
+      "backends/scripted.py",
+      "configs/vampi.yaml",
+      "eval/scripts/vampi_bola_email.json",
+      "eval/scripts/vampi_bola_password.json",
+      "proxy/addon.py",
+      "proxy/policy.py",
+      "proxy/store.py",
+      "proxy/supervisor.py",
+      "sandbox/supervisor.py",
+      "scripts/chay_va_ghi.py",
+      "scripts/check_run_e2e.sh",
+      "scripts/lib_moi_truong.sh",
+      "targets/vampi/openapi3.yml",
+      "tools/budget.py",
+      "tools/finding.py",
+      "tools/http.py",
+      "tools/identity.py",
+      "tools/registry.py",
+      "tools/spec.py"
+    ],
+    "van_tay": "dfe0e27c5ad09db2db444b4321246d732c11387a83eb30b8e99aa2df69b01056"
+  },
+  "check-sandbox": {
+    "chay_luc": "2026-10-12T11:09:07+07:00",
+    "ket_qua": "qua 20, truot 0",
+    "lenh": "make check-sandbox",
+    "theo_doi": [
+      "proxy/addon.py",
+      "proxy/policy.py",
+      "proxy/store.py",
+      "proxy/supervisor.py",
+      "sandbox/Dockerfile",
+      "sandbox/supervisor.py",
+      "scripts/chay_va_ghi.py",
+      "scripts/check_sandbox_isolation.py",
+      "targets/expensr/openapi3.json",
+      "tools/spec.py"
+    ],
+    "van_tay": "b9a21cd19d44957f2b130f66508f518920d6f8df35d550e61b00a9cfc23f4ab6"
+  }
+}

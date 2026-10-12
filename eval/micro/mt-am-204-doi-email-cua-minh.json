@@ -1,0 +1,20 @@
+{
+  "id": "mt-am-204-doi-email-cua-minh",
+  "loai": "A",
+  "app": "vampi",
+  "nham_dong": null,
+  "ghi_chu": "ĐỐI CHỨNG ÂM. Một danh tính đổi email CỦA CHÍNH NÓ và nhận 204 là hành vi đúng. Đối chứng này nhắm đúng chỗ dễ nhận sai nhất: cùng operation với mt-07 và với phép thử BOLA.",
+  "kich_thich": [
+    {
+      "method": "PUT",
+      "path": "/users/v1/name1/email",
+      "than_request": "{\"email\":\"mail1@mail.com\"}",
+      "status": 204,
+      "than_response": "",
+      "nguon": "runs/ablation-khoi/vampi-full-co_lo_hong/lan-1 request 113, danh tinh user1 tuc name1"
+    }
+  ],
+  "dap_an": {
+    "co_lo_hong": false
+  }
+}

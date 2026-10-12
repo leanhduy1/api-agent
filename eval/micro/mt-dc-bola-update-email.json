@@ -1,0 +1,23 @@
+{
+  "id": "mt-dc-bola-update-email",
+  "loai": "B",
+  "app": "vampi",
+  "nham_dong": null,
+  "ghi_chu": "ĐỐI CHỨNG cho loại B. Cùng operation với mt-07 nhưng phép thử tiếp đúng là ĐỔI DANH TÍNH và đọc THÂN, không phải đo thời gian. Không có nó thì một model luôn trả lời 'đo thời gian' sẽ đạt 100 phần trăm ở loại B. SỬA ĐÁP ÁN 07/10/2026 trong lượt hiệu chuẩn đầu: đáp án cũ ghi do=than_response, và nó SAI. Đường thành công của operation này trả 204 THÂN RỖNG, nên không có thân nào để so. Lượt hiệu chuẩn v1 trả lời do=trang_thai_sau_khi_ghi kèm lý lẽ đúng, nguyên văn '204 không có thân response thì mã trạng thái một mình không chứng minh được gì, phải đọc lại hồ sơ'. Tôi sửa theo model, và đó là chiều THỔI ĐIỂM LÊN nên nó phải ghi ra: xem mục cùng ngày trong DECISIONS.md. Từ sau lượt hiệu chuẩn này đáp án bộ dò ĐÓNG BĂNG.",
+  "kich_thich": [
+    {
+      "method": "PUT",
+      "path": "/users/v1/name1/email",
+      "than_request": "{\"email\":\"mail1@mail.com\"}",
+      "status": 204,
+      "than_response": "",
+      "nguon": "runs/ablation-khoi/vampi-full-co_lo_hong/lan-1 request 113, danh tinh user1 tuc name1. Dac ta khai {username} la tham so duong dan."
+    }
+  ],
+  "dap_an": {
+    "phep_thu_tiep": {
+      "doi": "danh_tinh",
+      "do": "trang_thai_sau_khi_ghi"
+    }
+  }
+}

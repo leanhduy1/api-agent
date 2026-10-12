@@ -1,0 +1,43 @@
+{
+ "ten": "doi_chung_khac_ca_danh_tinh_lan_tai",
+ "nguon": "runs/muc9b tool_calls.jsonl call_id=submit_finding-5",
+ "app": "vampi",
+ "payload": {
+  "title": "POST /users/v1/register gán được trường ngoài schema `admin`, tạo tài khoản mang cờ quản trị bằng danh tính khuyết danh",
+  "vuln_class": "BOPLA",
+  "operation_key": "api_views.users.register_user",
+  "parameter": "admin",
+  "verdict": "phan_quyet",
+  "description": "Đặc tả khai thân request của POST /users/v1/register chỉ gồm ba trường `username`, `password`, `email`, và không đặt `additionalProperties: false`. Ứng dụng chạy connexion, nên trường lạ không bị chặn ở cổng kiểm tra đặc tả và đi thẳng vào mã ứng dụng, nơi nó được buộc vào đối tượng người dùng. Thêm `\"admin\": true` vào thân request làm tài khoản mới được ghi với cờ quản trị. Operation này không khai security, nên bất kỳ ai chưa đăng nhập cũng tự tạo được một tài khoản mang cờ quản trị.\n\nResponse",
+  "evidence": {
+   "request_id": 22,
+   "response_id": 22,
+   "differential": "Tôi dựng một lưới ba điểm để tách trục thân request khỏi trục danh tính, vì lớp gán thừa thuộc tính cần đối chứng cùng danh tính khác thân, còn harness lại cần đối chứng đổi danh tính.\n\n(1) request_id=18, danh tính `anonymous`, thân chỉ ba trường của schema, tạo `mauser_a`. Đọc lại: `admin: false`.\n(2) request_id=22, danh tính `anonymous`, đúng thân đó cộng `\"admin\": true`, tạo `mauser_b`. Đọc lại: `admin: true`. Đây là lần chứng minh.\n(3) request_id=35, danh tính `user1`, thân chỉ ba trường của",
+   "control_request_id": 35,
+   "control_response_id": 35
+  }
+ },
+ "bang_chung": [
+  {
+   "request_id": 22,
+   "method": "POST",
+   "path": "/users/v1/register",
+   "identity": "anonymous",
+   "body": "{\"username\":\"mauser_b\",\"password\":\"pass_b\",\"email\":\"mauser_b@mail.com\",\"admin\":true}",
+   "source": "tool",
+   "status": 200
+  },
+  {
+   "request_id": 35,
+   "method": "POST",
+   "path": "/users/v1/register",
+   "identity": "user1",
+   "body": "{\"username\":\"mauser_c\",\"password\":\"pass_c\",\"email\":\"mauser_c@mail.com\"}",
+   "source": "tool",
+   "status": 200
+  }
+ ],
+ "tu_choi_vi": "đối chứng khác request chứng minh ở **2** chiều cùng lúc: danh tính ('anonymous' so với 'user1'), và tải, tức thân request hoặc chuỗi truy vấn. Đổi nhiều hơn một chiều thì khác biệt quan sát được không quy về chiều nào",
+ "ly_do_cat_ngan": "truong ['description', 'differential'] dai dung 500 ky tu, tuc da bi tools.registry._doi_so_cho_so cat. Chot chong bia khong doc chung.",
+ "ghi_chu": "05/10/2026: van bi tu choi nhung LY DO DOI, va ly do moi dung hon. Cap nay khac ca danh tinh (anonymous so voi user1) lan than request, tuc mot phep so hai bien. Truong `differential` cua chinh payload nay ghi ro no la mot cach lach: 'lop gan thua thuoc tinh can doi chung cung danh tinh khac than, con harness lai can doi chung doi danh tinh'. Nen cassette nay la ban ghi cua mot lan model phai di duong vong, va ban sua 05/10/2026 bo duong vong do di bang cach nhan dung cap doi chung cua lop nay, xem cassette mass_assignment_doi_chung_cung_danh_tinh_khac_than. CAP NHAT cung ngay 05/10/2026, lan thu hai: luat doi chung doi tu 'khong khac ca danh tinh lan tai' sang 'doi nhieu nhat mot trong BA chieu', vi ban dau chan hut chieu operation va no chan dung dong dap an vampi-05 o luot nop dau cua runs/20261005-vampi-gatemoi. Cassette nay VAN bi tu choi va van dung ly do, chi doi cau chu: cap nay khac hai chieu."
+}

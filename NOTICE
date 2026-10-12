@@ -1,0 +1,108 @@
+api-agent
+=========
+
+Agent kiểm thử bảo mật REST API từ đặc tả OpenAPI 3.x.
+
+
+Phần mềm kế thừa
+----------------
+
+Dự án này kế thừa mã nguồn và nội dung từ Strix.
+
+    Strix (strix-agent)
+    https://github.com/usestrix/strix
+    Phiên bản 1.6.2, tag v1.6.2, commit ff5c8cc8e46d8e60c2bc2439f7bcb07c05ca3db2
+    Ngày commit: 2026-09-05
+    Giấy phép: Apache License 2.0
+
+Bản chép nguyên xi của Strix KHÔNG đi kèm bản phát hành này. Lấy đúng bản đã
+đối chiếu bằng tag ở trên. Nguyên văn giấy phép của Strix, kèm dòng bản quyền
+của chủ sở hữu, nằm ở `LICENSE-STRIX-APACHE-2.0.txt` tại gốc cây này.
+
+
+Những phần chép sang
+--------------------
+
+Bảng dưới cập nhật mỗi khi chép thêm. Mỗi chỗ chép trong mã nguồn cũng phải
+ghi chú nguồn `vendor/strix/<đường dẫn>:<dòng>` ngay tại chỗ.
+
+| Đích | Nguồn trong Strix | Mức độ |
+|------|-------------------|--------|
+| `prompts/blocks/method.md` | `strix/skills/custom/api_spec_testing.md:16-46` | Chép ý, viết lại bằng tiếng Việt, cắt cho khớp phạm vi |
+| `prompts/blocks/closure.md` | `strix/skills/analysis/counterevidence.md:16-40, 44-99, 137-160` | Chép ý và cấu trúc ba trạng thái đóng, viết lại |
+| `prompts/blocks/severity.md` | `strix/skills/analysis/severity_calibration.md:14-24, 26-38, 80-97, 99-110` | Chép ý phần chống thổi phồng. **Không** chép phần CVSS |
+| `skills/bola.md` | `strix/skills/vulnerabilities/idor.md` | Chép ý, cắt GraphQL, WebSocket, gRPC, gateway, cache |
+| `skills/bfla.md` | `strix/skills/vulnerabilities/broken_function_level_authorization.md` | Chép ý, cắt GraphQL, gRPC, mobile bundle |
+| `skills/broken_auth_jwt.md` | `strix/skills/vulnerabilities/authentication_jwt.md` | Chép ý, cắt OIDC, OAuth2, JWE, mTLS, CORS |
+| `skills/mass_assignment.md` | `strix/skills/vulnerabilities/mass_assignment.md` | Chép ý, cắt GraphQL và phần cấu hình ORM |
+| `skills/data_exposure.md` | `strix/skills/vulnerabilities/information_disclosure.md` | Chép ý, cắt phần client và OSINT |
+| `skills/business_flow.md` | `strix/skills/vulnerabilities/business_logic.md` | Chép ý, cắt saga và arbitrage tiền tệ |
+| `skills/race_conditions.md` | `strix/skills/vulnerabilities/race_conditions.md` | Chép ý, cắt cross-service và HTTP/2 |
+| `skills/ssrf.md` | `strix/skills/vulnerabilities/ssrf.md` | Chép ý, cắt gopher, file wrapper, OAST |
+| `skills/sql_injection.md` | `strix/skills/vulnerabilities/sql_injection.md` | Chép ý, cắt out-of-band và ghi file |
+| `skills/nosql_injection.md` | `strix/skills/vulnerabilities/nosql_injection.md` | **Chép gần nguyên văn phần payload**, vì đó là cú pháp. Cắt `$where` và CouchDB |
+| `skills/file_upload.md` | `strix/skills/vulnerabilities/insecure_file_uploads.md` | Chép ý, cắt bộ chuyển đổi ảnh, polyglot, zip slip |
+| `prompts/blocks/differential_testing.md` | `strix/skills/vulnerabilities/idor.md` mục "Validation" | **Chỉ lấy hạt giống một câu.** Strix nói phép đối chứng cho riêng lớp phân quyền, phần mở ra mọi lớp là tự viết |
+| `prompts/blocks/budget_discipline.md` | `strix/skills/scan_modes/standard.md` | **Chỉ lấy ý xếp thứ tự pha.** Strix chia theo thời gian, tool này chia theo số request, nên phần chia phần trăm là tự viết |
+| `prompts/blocks/finding_granularity.md` | `strix/skills/analysis/source_aware_discovery.md:17-42` | Chép ý ba luật tách. Cắt toàn bộ phần hộp trắng. Phần nối vào khoá join là tự viết |
+| `tools/report_safety.py` | `strix/report/writer.py:35-53, 56-66, 201-221` | **Chép gần nguyên văn ba hàm.** Một chỗ khác: dọn file tạm nếu đổi tên hỏng |
+| `tools/http.py` `head_tail` | `strix/tools/output_store.py:76-124` | Chép ý giữ cả đầu và cuối. Đơn giản hơn vì thân response thường là JSON một dòng |
+| `skills/frameworks/django_drf.md` | `strix/skills/frameworks/django.md:62-66, 88-90, 112-116, 158` | **Chép bốn ý**, ánh xạ từng ý sang số dòng ghi trong chú thích của chính file. Cắt CSRF với session cookie, template và SSTI, `/admin/`, Channels, `SECRET_KEY`, và cả mục Tooling khuyên semgrep cùng bandit, vì tool này là hộp đen trên API JSON dùng bearer token |
+| `skills/frameworks/spring_boot.md` | `strix/skills/vulnerabilities/information_disclosure.md:20, 35, 77` | **Chép một ý**: bề mặt `/actuator/health`, `/actuator/env` và họ hàng. Phần còn lại của file tự viết, đo từ crAPI đang chạy |
+| `skills/frameworks/go_gorilla.md` | `strix/skills/vulnerabilities/information_disclosure.md:35` | **Chép một ý**: bề mặt `/debug/pprof`. Phần còn lại của file tự viết, đo từ crAPI đang chạy |
+| `tools/prompt.py` `resolve_skills` | `strix/agents/prompt.py:20-71` (`_resolve_skills`) | Chép **hình dạng**: hợp nhất có thứ tự rồi khử trùng, và skill đi vào như tham số của lần render chứ không nằm trong file cấu hình. Không chép `register_skill_dir` và không chép cách từ chối tên nhập nhằng, chỗ cố ý làm khác ghi trong docstring của chính hàm đó |
+
+Năm khối trong `prompts/blocks/` là phần tự viết, Strix không có file nào tương ứng:
+`spec_reasoning.md`, `resource_graph.md`, `differential_testing.md`,
+`response_misreading.md`, `budget_discipline.md`. Hai file cuối bảng trên
+có lấy hạt giống từ Strix, ba file còn lại không có gì tương ứng trong Strix.
+
+Bốn file `skills/` còn lại là **tự viết, Strix không có file nào tương ứng**:
+`resource_consumption.md` (OWASP API4), `misconfiguration.md` (API8), `inventory.md` (API9),
+và `frameworks/flask_connexion.md`. Ba file đầu: đã duyệt cả 29 file
+`strix/skills/vulnerabilities/` để xác nhận không có. File thứ tư: Strix có `frameworks/`
+với django, fastapi, nestjs, nextjs nhưng **không có Flask**, mà VAmPI chạy Flask cộng
+connexion. Mọi con số trong file đó đo từ VAmPI đang chạy chứ không chép từ đâu. Lý do và
+bản đồ phủ ghi ở `skills/README.md`.
+
+Ba skill framework thêm ngày 30/09/2026 cho crAPI nằm trong bảng trên vì mỗi file có chép một
+phần, nhưng **tỷ lệ tự viết của chúng rất cao**: `django_drf.md` chép bốn ý trên tổng khoảng ba
+mươi đoạn, `spring_boot.md` và `go_gorilla.md` mỗi file chép đúng một ý là một bề mặt trinh sát.
+Toàn bộ phần đọc mã trạng thái và thân response, tức phần lõi của cả ba file, đo từ ba dịch vụ
+crAPI đang chạy. Strix **không có** file framework nào cho Spring Boot và cho Go, và phần dùng
+được của `django.md` chỉ là bốn ý đó vì phần còn lại nói về web UI và hộp trắng. Sổ đo ở
+`targets/crapi/OBSERVED.md`, kết quả tra Strix cho từng file ghi trong chú thích HTML của chính
+file đó.
+
+Mỗi file trên mở đầu bằng một chú thích HTML ghi nguồn tới từng dòng, cộng
+danh sách chỗ cố ý làm khác. `tools/prompt.py` gỡ chú thích đó trước khi lắp
+vào system prompt, nên xuất xứ ở lại repo và không đi vào thí nghiệm.
+
+Chưa chép sang: `strix/utils/api_spec.py` (viết mới thành `tools/spec.py`, lý do
+ghi trong docstring của chính nó), `strix/tools/reporting/tool.py`,
+`strix/report/writer.py`, và `strix/report/dedupe.py`.
+
+Riêng `strix/report/dedupe.py` là file được đối chiếu kỹ nhất mà không chép dòng
+nào, nên ghi rõ kết quả ở đây. Strix khử trùng lặp finding bằng **một lượt LLM**
+và **fail open**, tức lỗi thì coi như không trùng, xem `:328-416`. Ta khử bằng
+khoá tất định `(vuln_class, operation_key, parameter)` ở `tools/finding.py` và
+fail closed. Nhưng lần đối chiếu vẫn được một thứ: cùng file, `:162-196`, Strix
+**có** dùng khoá tất định cho đúng một lớp, là finding về thư viện phụ thuộc, với
+khoá `(cve, ecosystem, package_name)` cộng một luật nói `manifest_path` khác nhau
+là hai finding. Nghĩa là nó không tin LLM ở chỗ có định danh chuẩn, và nó nêu
+tường minh chiều làm tách một định danh thành hai.
+
+Khoá ba phần ở đây vì thế là **hội tụ độc lập về hình dạng, không phải chép**:
+khoá đó rút ra từ yêu cầu chấm bằng phép join, trước khi ai mở
+`dedupe.py`. Phần định danh chuẩn ở đây đến từ `operationId` của đặc tả, không từ
+CVE, và chiều làm tách là `parameter` chứ không phải `manifest_path`. Dòng
+"Phần nối vào khoá join là tự viết" ở hàng `prompts/blocks/finding_granularity.md`
+phía trên vẫn đúng, và đây là chú giải cho nó.
+
+
+Phần tự làm
+-----------
+
+Tóm tắt: mô hình đặc tả cùng đồ thị quan hệ tài nguyên, quản lý danh
+tính, proxy chính sách làm chokepoint và kho bằng chứng, ma trận độ phủ tính
+bằng code, verifier đối chứng, harness đo đạc, và năm skill phương pháp luận.

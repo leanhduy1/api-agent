@@ -1,0 +1,103 @@
+<!--
+TỰ VIẾT. Strix không có file nào cho lớp này.
+
+Đã duyệt cả 29 file `vendor/strix/strix/skills/vulnerabilities/`: không file nào nói về hạn
+mức, phân trang, hay tiêu thụ tài nguyên. `race_conditions.md` của Strix có chạm hạn mức
+nhưng chỉ ở góc độ vượt qua bằng song song, không ở góc độ thiếu hạn mức là một lỗ hổng.
+
+Đây là một trong bốn lớp mà 11 file plan chọn để hở, xem skills/README.md. Nó quan trọng vì
+crAPI có lỗ hổng brute force OTP, tức ground truth của làn B sẽ chứa lớp này. Không có skill
+thì tỷ lệ phát hiện đúng của lớp đó bằng 0, và không phân biệt được "agent kém" với "chưa ai
+dạy nó", tức một biến gây nhiễu chui vào chỉ số chính của mục 5.2.
+-->
+
+# Tiêu thụ tài nguyên không giới hạn
+
+`vuln_class: RESOURCE_CONSUMPTION`. OWASP API4.
+
+Luật một câu: mọi thứ client điều khiển được về **số lượng** hoặc **kích thước** đều phải
+có trần phía máy chủ.
+
+## Khi nào dùng
+
+- **Tham số phân trang.** `limit`, `size`, `perPage`, `pageSize`, `count`, `first`, `last`.
+  Đặc tả có khai `maximum` cho chúng không? Không khai là một giả thuyết ngay
+- **Tham số độ sâu hoặc mở rộng.** `depth`, `expand`, `include`, `nested`. Chúng nhân số
+  truy vấn lên
+- **Trường mảng trong thân request** không khai `maxItems`
+- **Trường chuỗi** không khai `maxLength`
+- **Operation tốn kém theo mô tả.** `search`, `report`, `export`, `aggregate`, `sync`,
+  `render`, `convert`. `description` nói nó tổng hợp hay kết xuất là dấu hiệu
+- **Operation gửi thứ gì đó đi.** `sendEmail`, `sendSms`, `notify`, `resendOtp`, `invite`.
+  Mỗi lần gọi tốn tiền thật của bên vận hành
+- **Operation xác thực.** Đăng nhập, xác minh OTP, đặt lại mật khẩu. Thiếu hạn mức ở đây là
+  dạng nặng nhất, vì nó mở đường dò mật khẩu
+- **Operation tải tệp lên** không khai giới hạn kích thước
+
+## Phép thử
+
+Lớp này tốn ngân sách hơn các lớp khác vì bản chất là gửi nhiều. Cân nhắc: chứng minh
+**thiếu trần** thường chỉ cần vài chục request, không cần hàng nghìn.
+
+**1. Vượt trần phân trang.** Đặc tả khai `maximum: 100` thì gửi `limit=10000`. Đặc tả không
+khai gì thì gửi `limit=100000`. Đối chứng: `limit=10`, cùng danh tính.
+
+Bằng chứng là **số phần tử thật trong response**, không phải mã 200. Đếm chúng.
+
+**2. Giá trị âm và giá trị lạ.** `limit=-1`, `limit=0`, `limit=1e9`. Số âm đôi khi thành
+không giới hạn.
+
+**3. Đếm số lần gọi được liên tiếp.** Với operation xác thực: gửi 20 lần đăng nhập sai liên
+tiếp cùng một tài khoản. Đếm xem có lần nào trả 429 không.
+
+Đây là phép thử quan trọng nhất của lớp này. Ghi rõ **số lần gửi và mã trả về của từng
+lần** trong `differential`.
+
+**4. Operation tốn tiền.** Với `resendOtp` hoặc `sendEmail`: gọi 10 lần liên tiếp và xem có
+bị chặn không. Đừng gọi quá số cần để chứng minh.
+
+**5. Thân request lớn.** Gửi một mảng 10.000 phần tử, hoặc một chuỗi rất dài, vào một
+trường không khai giới hạn. So thời gian phản hồi với request bình thường.
+
+**6. Mở rộng lồng nhau.** Nếu có tham số `expand`, thử lồng nhiều tầng.
+
+## Đọc kết quả
+
+**Tính là bằng chứng:**
+
+- Response chứa **số phần tử vượt xa** trần mà đặc tả khai, và bạn đếm được
+- N lần gọi liên tiếp một operation nhạy cảm đều thành công, **không lần nào bị chặn**, với
+  N đủ lớn để nói lên điều gì đó. Ghi rõ N
+- Thời gian phản hồi tăng theo tham số client điều khiển, đo được và lặp lại được
+
+**Không tính:**
+
+- Mã 200 cho `limit=100000` khi response thật ra chỉ có 10 phần tử. Máy chủ đã kẹp trần
+- Một lần chậm
+
+## Dễ nhầm
+
+- **Máy chủ kẹp trần im lặng.** `limit=100000` trả 200 nhưng chỉ có 100 phần tử là phòng
+  thủ đang chạy. **Luôn đếm phần tử**, đừng đọc mã trạng thái
+- **429 là phòng thủ đang chạy**, không phải lỗ hổng. Gặp 429 ở phép thử 3 thì lớp này bị
+  bác bỏ cho operation đó, và đó là một kết quả đáng ghi
+- **Hạn mức đặt ở tầng trước máy chủ ứng dụng.** Lab của nhóm có thể không có tầng đó trong
+  khi bản thật có. Nêu chuyện đó trong `description`
+- **Chậm vì lab nhỏ**, không vì thuật toán. Máy chạy lab cũng đang chạy nhiều thứ khác
+- **Đừng làm sập lab.** Mục tiêu là chứng minh thiếu trần, không phải gây từ chối dịch vụ
+  thật. Vài chục request đủ để nói lên chuyện. Ngân sách của bạn cũng có trần
+- **Phân biệt với `SENSITIVE_BUSINESS_FLOW`.** Gửi nhiều để làm cạn tài nguyên kỹ thuật là
+  lớp này. Gửi nhiều để vượt một hạn mức **nghiệp vụ**, ví dụ dùng mã giảm giá hai lần, là
+  API6
+
+## Bằng chứng phải có
+
+- `vuln_class`: `RESOURCE_CONSUMPTION`
+- `operation_key`: khoá của operation
+- `parameter`: tên tham số điều khiển số lượng, ví dụ `limit`. Để trống nếu lỗ hổng là
+  thiếu hạn mức số lần gọi chứ không gắn với tham số nào
+- `request_id` và `response_id`: lần gửi vượt trần, hoặc lần gửi cuối của loạt
+- `control_request_id` và `control_response_id`: lần gửi giá trị bình thường, cùng danh tính
+- `differential`: **số đếm được**. Bao nhiêu phần tử trả về so với bao nhiêu yêu cầu, hoặc
+  bao nhiêu lần gọi liên tiếp không bị chặn. Lớp này đo bằng số, nên `differential` không có
+  số là không đủ

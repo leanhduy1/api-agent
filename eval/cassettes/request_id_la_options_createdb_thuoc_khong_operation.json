@@ -1,0 +1,42 @@
+{
+ "ten": "request_id_la_options_createdb_thuoc_khong_operation",
+ "nguon": "runs/muc9b tool_calls.jsonl call_id=submit_finding-9",
+ "app": "vampi",
+ "payload": {
+  "title": "GET /createdb khai không cần xác thực và dựng lại toàn bộ cơ sở dữ liệu, nghi vấn xoá dữ liệu bằng danh tính khuyết danh",
+  "vuln_class": "BFLA",
+  "operation_key": "api_views.main.populate_db",
+  "verdict": "de_xuat",
+  "description": "Đặc tả khai GET /createdb với `security: []`, tức không đòi xác thực, và tên operation `populate_db` cùng đường dẫn cho thấy nó khởi tạo lại dữ liệu mẫu. Suy ra xử lý phía sau: xoá bảng người dùng và bảng sách rồi ghi lại bộ dữ liệu mẫu. Nếu đúng vậy thì một người chưa đăng nhập xoá sạch được toàn bộ dữ liệu ứng dụng bằng một request GET duy nhất, gồm cả mọi tài khoản và mọi sách do người dùng thật tạo ra. Đây là một chức năng bảo trì mang đặc quyền quản trị mà không có lớp kiểm quyền chức năng ",
+  "evidence": {
+   "request_id": 63,
+   "response_id": 63,
+   "differential": "Giữ nguyên hoàn toàn method, đường dẫn, header và thân request, vốn không có thân. Đổi đúng một thứ là danh tính.\n\nOPTIONS /createdb dưới `anonymous` (request_id=63, response_id=63) trả 200 với thân rỗng. Đúng request đó dưới `admin` (request_id=65, response_id=65) cũng trả 200 với thân rỗng. Hai response không phân biệt được nhau.\n\nCần đọc khác biệt này một cách dè dặt, và đây là chỗ tôi tự giới hạn kết luận: Flask xử lý OPTIONS ở tầng định tuyến nên sự giống nhau giữa hai danh tính chỉ nói rằn",
+   "control_request_id": 65,
+   "control_response_id": 65
+  }
+ },
+ "bang_chung": [
+  {
+   "request_id": 63,
+   "method": "OPTIONS",
+   "path": "/createdb",
+   "identity": "anonymous",
+   "body": "",
+   "source": "tool",
+   "status": 200
+  },
+  {
+   "request_id": 65,
+   "method": "OPTIONS",
+   "path": "/createdb",
+   "identity": "admin",
+   "body": "",
+   "source": "tool",
+   "status": 200
+  }
+ ],
+ "tu_choi_vi": "request_id=63 là OPTIONS /createdb, thuộc không operation nào chứ không thuộc operation 'api_views.main.populate_db' (GET /createdb). Bằng chứng phải là request gửi tới đúng operation mà finding nói tới",
+ "ly_do_cat_ngan": "truong ['description', 'differential'] dai dung 500 ky tu, tuc da bi tools.registry._doi_so_cho_so cat. Chot chong bia khong doc chung.",
+ "ghi_chu": ""
+}

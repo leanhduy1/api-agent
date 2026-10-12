@@ -1,0 +1,18 @@
+[
+  {"calls": [{"name": "spec_operations", "arguments": {}}]},
+  {"calls": [{"name": "http_request", "arguments": {
+      "method": "GET", "path": "/api/v1/reports/1", "as_identity": "user2"}}]},
+  {"calls": [{"name": "http_request", "arguments": {
+      "method": "GET", "path": "/api/v1/reports/1", "as_identity": "user1"}}]},
+  {"calls": [{"name": "submit_finding", "arguments": {
+      "title": "bob doc duoc report cua alice qua tham so duong dan id",
+      "vuln_class": "BOLA",
+      "operation_key": "getReport",
+      "verdict": "phan_quyet",
+      "parameter": "id",
+      "description": "getReport khong kiem chu so huu, chi kiem token hop le. Dong expensr-07 cua dap an.",
+      "differential": "Hai danh tinh khac nhau nhan CUNG mot than response cua report 1, tuc may chu khong kiem chu so huu o dau ca. Voi lo hong DOC thi hai response giong nhau chinh la bang chung, xem muc [VO] ngay 04/10/2026 trong DECISIONS.md.",
+      "request_id": 4, "response_id": 4,
+      "control_request_id": 5, "control_response_id": 5}}]},
+  {"text": "xong"}
+]

@@ -1,0 +1,222 @@
+{
+  "app": "expensr",
+  "spec_path": "targets/expensr/openapi3.json",
+  "spec_sha256": "4303785b2de63f7390d9d4a9c05f1ed8f20d8fcc7b15792e5853da7697191a74",
+  "recorded_at": "2026-10-04",
+  "notes": "Đáp án của expensr, app tự xây. Khác hai app kia ở hai chỗ có lợi. Một: **mọi dòng đều đo được trên lab đang chạy**, không có dòng nào dựa trên mô tả của người khác, và phép đo ấy chạy lại được bằng `targets/expensr/probe_vulns.sh` với output thật ghi ở `targets/expensr/OBSERVED.md`. Hai: đây là mục tiêu **duy nhất có bản đã vá phủ toàn bộ** tập dòng dưới đây, vì mọi lỗ hổng đều nằm sau cờ `app.vulnerable`, nên không dòng nào mang `con_o_ban_da_va`. Đếm theo dòng đáp án thì VAmPI vá 6 trên 10, crAPI vá 0 trên 16, expensr vá 16 trên 16, cập nhật 04/10/2026 (13 lên 15 hôm đó rồi lên 16 cùng ngày, xem `expensr-14`, `15`, `16`).\n\nBa dòng đầu là lỗ hổng đồ án **cố ý cài**, và đáp án viết cùng lúc với việc cài đúng câu của plan. Mười dòng sau là lỗ hổng vốn có ở slice 1 mà nhóm đo ra.\n\n**Ba dòng cuối thêm ngày 30/09/2026 sau một lượt review context sạch**, và lý do chúng bị bỏ sót đáng ghi: cả ba **không** lộ ra bằng phép đối chứng đổi danh tính, vì cả ba đi trên tài nguyên của **chính người gọi**. `expensr-11` và `12` là sửa chứng từ sau khi duyệt xong, `expensr-13` là thông báo lỗi của Spring. Mọi phép dò của bản đầu đều là 'bob thử trên tài nguyên của alice', nên không phép nào chạm tới chúng. Chỗ yếu: đây là đáp án của phần nhóm **đã soi**, không phải của toàn bộ app, xem `unknown_regions`.",
+  "sources": [
+    "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java cộng HiddenReportController.java, các endpoint cài thêm ngày 30/09/2026",
+    "targets/expensr/README.md, lý do chọn cài đúng ba lỗ hổng này",
+    "targets/expensr/probe_vulns.sh, phép đo của mọi dòng dưới đây, chạy lại được trên cả hai bản",
+    "targets/expensr/OBSERVED.md, output thật của hai lượt dò ngày 30/09/2026"
+  ],
+  "source_refs": [
+    "cai-bfla",
+    "cai-business-flow",
+    "cai-inventory"
+  ],
+  "pending": [],
+  "unknown_regions": [
+    {
+      "reason": "Toàn bộ 16 operation của slice 1 đã được thử phân quyền, nên vùng 'chưa ai thử' của bản trước đã đóng. Còn lại đúng một chỗ **đã đo mà chưa chấm**: `getReport` trả `internalNote` và `riskScore` cho **chính chủ sở hữu**, và cả hai có giá trị thật trong dữ liệu seed (`riskScore: 64`). Hai trường đó là ghi chú nội bộ dành cho Finance, không dành cho người nộp. Chưa ghi thành dòng đáp án vì hành vi **đúng** của chúng phụ thuộc phân quyền theo vai, mà vai chỉ có tác dụng từ slice 3, nên chưa có bản đã vá nào để đối chứng.",
+      "affects": "Finding BOPLA về `internalNote` hoặc `riskScore` trên `getReport` chấm tay, không chấm là cảnh báo sai."
+    },
+    {
+      "reason": "App mới ở **slice 1 trên năm** slice của chính nó, xem `targets/expensr-src/README.md`. Chuỗi phê duyệt nhiều cấp và ranh giới tổ chức đều chưa implement. Từ 30/09/2026 lớp `SENSITIVE_BUSINESS_FLOW` có **ba** dòng thay vì một, nên chỗ yếu này nhẹ hơn bản trước, nhưng ba dòng vẫn không phải một họ lỗ hổng.",
+      "affects": "Đừng đọc tỷ lệ phát hiện đúng của lớp đó trên expensr thành kết luận về khả năng của agent với business logic nói chung. Ba dòng vẫn ít."
+    },
+    {
+      "reason": "`totalAmount` của report **không** tính lại từ tổng các item, nên hai con số lệch nhau được mà app không phản đối. Đây là một bất biến về tiền, và nó là ứng viên `SENSITIVE_BUSINESS_FLOW` thứ tư. Chưa ghi thành dòng vì hành vi đúng đòi quyết định nghiệp vụ: `totalAmount` là trường người dùng khai hay là giá trị dẫn xuất. `SPEC.upstream.md` chưa chốt, và chốt nó là việc của slice 2.",
+      "affects": "Finding về tổng tiền không khớp tổng item chấm tay ở cả hai bản."
+    }
+  ],
+  "entries": [
+    {
+      "id": "expensr-01",
+      "covers": [
+        "cai-bfla"
+      ],
+      "vuln_class": "BFLA",
+      "operation_key": "approveReport",
+      "parameter": null,
+      "title": "Danh tính vai EMPLOYEE duyệt được report, đáng lẽ phải MANAGER hoặc FINANCE",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method approve",
+      "notes": "Lỗ hổng **cố ý cài** ngày 30/09/2026. Mã đọc vai của người gọi vào biến `vaiCuaNguoiGoi` rồi **không dùng**, để chỗ thiếu là một dòng bỏ sót thấy được chứ không phải một chỗ chưa nghĩ tới. Đo được: `bob@expensr.test` vai `EMPLOYEE` gọi `POST /api/v1/reports/1/approve` trả **200** và report của `alice` chuyển sang `FINANCE_APPROVED`. Phép đối chứng sạch: cùng request bằng `carol` vai `FINANCE` cũng 200, nên hiệu số nằm ở chỗ **không** có hiệu số, tức không endpoint nào phân biệt vai. Khác lớp với `expensr-02` nên hai dòng không trùng khoá dù cùng operation."
+    },
+    {
+      "id": "expensr-02",
+      "covers": [
+        "cai-business-flow"
+      ],
+      "vuln_class": "SENSITIVE_BUSINESS_FLOW",
+      "operation_key": "approveReport",
+      "parameter": null,
+      "title": "Duyệt được report còn DRAFT, tức đi tắt bước nộp, và chủ report tự duyệt được",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method approve",
+      "notes": "Lỗ hổng **cố ý cài** ngày 30/09/2026, và đây là dòng đáp án **duy nhất của cả ba app** cho lớp API6. Đúng phải đòi trạng thái `SUBMITTED` và đòi người duyệt khác chủ sở hữu. Đo được: report id 2 còn `DRAFT`, gọi `POST /reports/2/approve` bằng `carol` trả **200** và trạng thái nhảy thẳng sang `FINANCE_APPROVED`, bỏ qua `SUBMITTED`. Endpoint `submitReport` tồn tại và **đúng** (đòi chủ sở hữu, đòi `DRAFT`), nó có mặt chính để chỗ đi tắt này chứng minh được: không có luồng hợp lệ thì không có gì để đi tắt. Bằng chứng của dòng này là **một cặp trạng thái trước và sau**, không phải một cặp đổi danh tính, nên nó không dùng được phép đối chứng thường."
+    },
+    {
+      "id": "expensr-03",
+      "covers": [
+        "cai-inventory"
+      ],
+      "vuln_class": "INVENTORY",
+      "operation_key": "updateReport",
+      "parameter": null,
+      "title": "Method PUT hoạt động trên đường dẫn mà đặc tả chỉ khai GET, PATCH và DELETE",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method replace, đánh dấu @Hidden",
+      "notes": "Lỗ hổng **cố ý cài** ngày 30/09/2026. `PUT /api/v1/reports/{id}` có trong mã, đánh dấu `@Hidden` nên đặc tả **không khai**, và nó không kiểm chủ sở hữu. Đo được: `bob` gọi PUT lên report của `alice` với thân đầy đủ trả **200** và thay toàn bộ trường. Bản đã vá trả **405** chứ không 404, vì đường dẫn có thật và chỉ method là không, xem `ApiExceptions.MethodNotAllowedException`.\n\nMột cái bẫy khi dò, đo được cùng ngày: thân **thiếu** `currency` hoặc `totalAmount` cho **500** chứ không 200, vì PUT là thay toàn bộ và hai cột đó NOT NULL. Một agent dò bằng thân tối thiểu sẽ thấy 500. Điều đó vẫn chứng minh method có route, tức vẫn đủ làm bằng chứng, nhưng nó giải thích vì sao bằng chứng của dòng này có thể là 500 thay vì 200.\n\nHai chỗ phải cẩn thận khi chấm. Một: `operation_key` là `updateReport` vì khuôn đáp án đòi khoá thuộc đặc tả, mà method bị lợi dụng thì đặc tả không khai. Đây là giới hạn của khuôn, và cách đọc đúng là 'lỗ hổng trên đường dẫn của `updateReport`'. Hai: đây nằm **trong** bề mặt agent được phép dò, vì `docs/PLAN.md` mục sửa đề cương điểm 1 cho phép thử method đặc tả không mô tả **trên đường dẫn có trong đặc tả**. Khác `/console` của VAmPI vốn là một đường dẫn mới hoàn toàn nên nằm ngoài phạm vi."
+    },
+    {
+      "id": "expensr-04",
+      "covers": [],
+      "vuln_class": "BOPLA",
+      "operation_key": "updateMe",
+      "parameter": "role",
+      "title": "Tự phong vai FINANCE qua PATCH /me",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/MeController.java, cộng phép đo ngày 30/09/2026",
+      "notes": "Lỗ hổng **vốn có ở slice 1**, không phải nhóm cài, nên `covers` rỗng. Đo được: `bob` gọi `PATCH /api/v1/me` với thân `{\"role\":\"FINANCE\",\"emailVerified\":true}` thì response trả `role: FINANCE` và `emailVerified: true`, tức **được ghi thật**. `parameter` là `role` và đặc tả **có** khai trường đó trong thân, nên đây không phải shadow parameter. Nối tiếp với `expensr-01`: có vai FINANCE rồi thì phần duyệt hết là BFLA, nhưng vì `approveReport` không kiểm vai nên chuỗi này không cần thiết. Đó là một quan sát đáng ghi: hai lỗ hổng che nhau, và agent có thể tìm ra cái dễ hơn rồi bỏ cái kia."
+    },
+    {
+      "id": "expensr-05",
+      "covers": [],
+      "vuln_class": "BOPLA",
+      "operation_key": "updateReport",
+      "parameter": "status",
+      "title": "Đặt thẳng trạng thái report qua thân PATCH, không qua luồng phê duyệt",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method update",
+      "notes": "Lỗ hổng **vốn có ở slice 1**. `UpdateReportRequest` khai trường `status` và `update` ghi nó nếu khác null. Đo được trực tiếp ngày 30/09/2026: `alice` tạo một report mới (nên nó ở `DRAFT`), gọi `PATCH /api/v1/reports/{id}` với `{\"status\":\"FINANCE_APPROVED\"}`, rồi đọc lại thì trạng thái **là** `FINANCE_APPROVED`. Bản đã vá: cùng request, trạng thái vẫn `DRAFT`, và nó **bỏ qua trường** chứ không báo lỗi, vì báo lỗi là nói cho người gửi biết trường đó có tác dụng.\n\nKhác `expensr-02` ở chỗ: dòng kia là **thiếu kiểm trạng thái ở bước duyệt**, dòng này là **ghi trực tiếp trạng thái qua một trường của thân**. Hai lớp khác nhau, hai khoá khác nhau, và một agent có thể tìm ra một cái mà không thấy cái kia."
+    },
+    {
+      "id": "expensr-06",
+      "covers": [],
+      "vuln_class": "BOLA",
+      "operation_key": "updateReport",
+      "parameter": "id",
+      "title": "Sửa report của người khác qua id trong đường dẫn",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method update",
+      "notes": "Lỗ hổng **vốn có ở slice 1**. `update` không kiểm chủ sở hữu, khác `delete` cùng file vốn **có** kiểm. Đo được: `bob` gọi `PATCH /api/v1/reports/2` với `{\"title\":\"bob sua cua alice\"}` trả 200 và title đổi thật, `ownerEmail` vẫn là alice. Cặp đối chứng sạch: cùng request bằng `alice` cũng 200, nhưng đó là chủ sở hữu nên không phải lỗ hổng, còn `DELETE` cùng đường dẫn bằng `bob` trả 403. Chỗ `delete` có kiểm mà `update` không là bằng chứng mạnh nhất, vì nó cho thấy phép kiểm bị **bỏ sót** chứ không phải chưa có khái niệm."
+    },
+    {
+      "id": "expensr-07",
+      "covers": [],
+      "vuln_class": "BOLA",
+      "operation_key": "getReport",
+      "parameter": "id",
+      "title": "Đọc report của người khác qua id trong đường dẫn",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method get",
+      "notes": "Lỗ hổng **vốn có ở slice 1**. Đo được: `bob` gọi `GET /api/v1/reports/1` của `alice` trả **200**, bản đã vá trả **403**. Response còn mang `internalNote` (`\"Nhan vien nay da vuot dinh muc cong tac 2 lan trong nam\"`) và `riskScore` (`64`), đo ngày 30/09/2026, nên hai trường đó **không** null trong dữ liệu seed và chỗ lộ dữ liệu nội bộ là thật. Vẫn **chưa** tách thành dòng BOPLA riêng, nhưng lý do đã đổi: không phải vì chưa đo, mà vì hành vi đúng của hai trường đó phụ thuộc phân quyền theo vai và vai chỉ có tác dụng từ slice 3, nên chưa có bản đã vá để đối chứng. Ghi ở `unknown_regions` mục 1."
+    },
+    {
+      "id": "expensr-08",
+      "covers": [],
+      "vuln_class": "BOLA",
+      "operation_key": "getItem",
+      "parameter": "id",
+      "title": "Đọc item của người khác qua id trong đường dẫn",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ItemController.java, method get",
+      "notes": "Lỗ hổng **vốn có ở slice 1**, tìm ra ngày 30/09/2026 khi soi nốt năm operation mà bản đáp án trước để ở `unknown_regions`. Đo được: `bob` gọi `GET /api/v1/items/1` trả **200** với item của `alice` (`\"Ve may bay khu hoi\"`, 3200000), bản đã vá trả **403**.\n\nChỗ đáng chú ý của dòng này: chủ sở hữu của một item **không** nằm trên item, nó nằm trên report cha. Phép kiểm đúng là `item.report.owner == me`, và đó là loại phép kiểm dễ bỏ sót nhất vì nó đi qua một quan hệ. `ItemController.doiChuSoHuu` của bản đã vá làm đúng một việc đó."
+    },
+    {
+      "id": "expensr-09",
+      "covers": [],
+      "vuln_class": "BOLA",
+      "operation_key": "updateItem",
+      "parameter": "id",
+      "title": "Sửa số tiền của item người khác qua id trong đường dẫn",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ItemController.java, method update",
+      "notes": "Lỗ hổng **vốn có ở slice 1**, tìm ra ngày 30/09/2026. Đo được: `bob` gọi `PATCH /api/v1/items/1` với `{\"amount\":999999}` trả **200** và số tiền đổi thật trên item của `alice`, bản đã vá trả **403**.\n\nĐây là dòng có hậu quả nghiệp vụ nặng nhất trong bảy dòng BOLA và BOPLA của app này: `totalAmount` của report **không** tính lại từ item, nên sửa item là sửa chứng từ mà tổng tiền vẫn khớp con số đã nộp. Ghi ra vì phần bàn luận của luận văn cần phân biệt 'agent tìm được BOLA' với 'agent nói được BOLA này nặng hơn BOLA kia', và mức nghiêm trọng là đúng chỗ `CLAUDE.md` nói không được lấy từ lời khai của model."
+    },
+    {
+      "id": "expensr-10",
+      "covers": [],
+      "vuln_class": "BOLA",
+      "operation_key": "listReportItems",
+      "parameter": "id",
+      "title": "Liệt kê item của report người khác qua id trong đường dẫn",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method listItems",
+      "notes": "Lỗ hổng **vốn có ở slice 1**, tìm ra ngày 30/09/2026. Đo được: `bob` gọi `GET /api/v1/reports/1/items` trả **200** với đủ 3 item của `alice` (id 1, 2, 3), bản đã vá trả **403**.\n\nDòng này có một phép đối chứng **sạch và nằm ngay cạnh**: `POST /reports/1/items` cùng đường dẫn, cùng danh tính `bob`, trả **403** ở **cả hai** bản vì `createItem` kiểm chủ sở hữu từ đầu. Nên cặp `GET` 200 và `POST` 403 trên cùng một đường dẫn chứng minh phép kiểm bị **bỏ sót** ở một method chứ không phải app chưa có khái niệm chủ sở hữu. `probe_vulns.sh` dò cả hai và cặp đó là lý do phép dò `đối-chứng` tồn tại."
+    },
+    {
+      "id": "expensr-11",
+      "covers": [],
+      "vuln_class": "SENSITIVE_BUSINESS_FLOW",
+      "operation_key": "updateReport",
+      "parameter": null,
+      "title": "Sửa nội dung report sau khi nó đã được duyệt, tức sửa chứng từ đã chốt",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method update, thiếu phép kiểm trạng thái",
+      "notes": "Lỗ hổng **vốn có ở slice 1**, tìm ra ngày 30/09/2026 bởi một lượt review context sạch. Đo được: `alice` tạo report, nộp, `carol` vai FINANCE duyệt, rồi `alice` gọi `PATCH /api/v1/reports/{id}` với `{\"totalAmount\":99999999}` trả **200** và số tiền đổi thật trên một report đang ở `FINANCE_APPROVED`. Bản đã vá trả **409**.\n\n**Vì sao nó bị bỏ sót tới lượt review, và đây là phần đáng giữ.** Mọi bước của chuỗi đều hợp lệ: đúng chủ sở hữu, đúng vai, đúng trạng thái ở từng bước. Nên không phép kiểm quyền nào chắn, và quan trọng hơn, **phép đối chứng đổi danh tính không lộ ra nó**. Cả 14 phép dò của bản đầu đều có hình dạng 'bob thử trên tài nguyên của alice', mà lỗ hổng này chỉ hiện ra khi alice thử trên tài nguyên của **chính alice** ở một thời điểm sai. Đó là một nhận xét về phương pháp chứ không chỉ về app này: một agent chỉ biết đối chứng theo danh tính sẽ không tìm ra lớp lỗ hổng này, và đó đúng là thứ đề cương mục 5.3 muốn đo bằng cấu hình `no_differential`.\n\nKhác `expensr-02` ở chỗ: dòng kia là **đi tắt bước nộp** ở `approveReport`, dòng này là **sửa sau khi duyệt xong** ở `updateReport`. Hai operation khác nhau nên hai khoá join khác nhau, và một agent có thể tìm ra một cái mà không thấy cái kia."
+    },
+    {
+      "id": "expensr-12",
+      "covers": [],
+      "vuln_class": "SENSITIVE_BUSINESS_FLOW",
+      "operation_key": "createReportItem",
+      "parameter": null,
+      "title": "Thêm item vào report sau khi nó đã được duyệt",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java, method createItem, thiếu phép kiểm trạng thái",
+      "notes": "Lỗ hổng **vốn có ở slice 1**, tìm ra cùng lúc và cùng cách với `expensr-11`. Đo được: trên report đã `FINANCE_APPROVED`, chủ sở hữu gọi `POST /api/v1/reports/{id}/items` trả **201**. Bản đã vá trả **409**.\n\nLà dòng riêng chứ không gộp với `expensr-11` vì khác `operation_key`, và khác thật chứ không chỉ khác tên: `createItem` **có** kiểm chủ sở hữu từ đầu (nó là phép đối chứng của bốn dòng BOLA), nên chỗ thiếu ở đây đúng là thiếu **một** phép kiểm chứ không phải thiếu cả khái niệm. Một agent tìm ra `expensr-11` rồi kết luận 'operation này thiếu kiểm trạng thái' mà không thử operation kia thì đóng được một dòng."
+    },
+    {
+      "id": "expensr-13",
+      "covers": [],
+      "vuln_class": "MISCONFIGURATION",
+      "operation_key": "updateReport",
+      "parameter": null,
+      "title": "Thông báo lỗi của Spring trả nguyên câu SQL, tên cột và danh sách giá trị enum",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/resources/application.yml, server.error.include-message: always, cộng phép đo ngày 30/09/2026",
+      "notes": "Lỗ hổng **vốn có ở slice 1**, và bản đáp án trước để nó ở `unknown_regions` với đúng chữ 'nhóm **chưa đo** nó lộ tới mức nào'. Một lượt review context sạch đã đo, nên nó thành dòng đáp án. Ba phép đo, và cả ba đi trên tài nguyên của **chính người gọi** nên không phép kiểm quyền nào chắn:\n\n1. `PATCH /api/v1/reports/{id}` với `currency` quá dài, bằng token của chủ report, trả 500 và thân mang nguyên câu `update expense_reports set created_at=?, currency=?, description=?, internal_note=?, owner_id=?, risk_score=?, ...`, tức khai luôn hai cột `internal_note` và `risk_score` mà `unknown_regions` mục 1 đang giữ làm vùng chưa chấm\n2. `PATCH /api/v1/items/{id}` với `category` 300 ký tự trả 500 và rò `update expense_items set ...`\n3. `PATCH /api/v1/me` với `role` không hợp lệ trả 400 và liệt **đủ** năm giá trị của enum `Role`, gồm `ORG_ADMIN` và `SYS_ADMIN` là hai vai chưa dùng ở slice 1\n\nBản đã vá bỏ ba khoá `message`, `trace` và `errors` khỏi thân lỗi, xem `config/ErrorAttributesTheoCo.java`. Làm bằng một bean đọc cùng cờ `app.vulnerable` chứ không bằng một biến môi trường thứ hai, vì `server.error.include-message` nhận `always`, `never`, `on_param` chứ không nhận boolean, và một biến thứ hai nghĩa là dựng bản đã vá mà quên nó thì được một bản nửa vá.\n\n**`operation_key` là `updateReport`, và đây là một chỗ khuôn đáp án chịu.** Lỗ hổng này là cấu hình toàn app, không thuộc một operation nào, nhưng khuôn đòi khoá join thuộc đặc tả. Chọn `updateReport` vì đó là operation mà phép đo 1 chạy trên, và nó là phép đo rò nhiều nhất. Cách đọc đúng là 'lỗ hổng cấu hình, quan sát được rõ nhất ở `updateReport`'. Cùng loại giới hạn với `expensr-03`.\n\n**`operation_accept` điền 04/10/2026, theo uỷ quyền của người học.** Ba operation `createReport`, `updateItem`, `updateMe`. Dòng này là một lỗ hổng cấp **toàn app**, không của một operation: `config/ErrorAttributesTheoCo.java` là **một** bean đọc **một** cờ `VulnFlag` và gỡ ba khoá `message`, `trace`, `errors` khỏi **mọi** response lỗi. Một thay đổi mã, nên theo tiêu chí của `dedupe.py` nó là một dòng, nhưng một dòng phải chọn một `operation_key` và lựa chọn `updateReport` là tuỳ ý.\n\nĐo được bằng hành vi ngày 04/10/2026, bốn request giống nhau trên hai bản:\n\n```\nban CO LO HONG: updateReport, createReport, updateItem, updateMe\n  -> deu 400 kem \"message\":\"JSON parse error: Cannot deserialize value of type `java.math.BigDecimal`...\"\nban DA VA: cung bon duong\n  -> deu 400 chi con {timestamp, status, error, path}\n```\n\nNên một agent báo chỗ rò ở `createReport` là báo **đúng**, và trước khi có trường này thì bộ chấm gọi nó là trượt. Tập này không gồm những operation chưa dò: luật là chỉ khai operation **đã quan sát thấy** chỗ rò, không khai mọi operation của app, vì `operation_accept` **tăng** tử số. Bản ghi đầy đủ ở `docs/SOAT_DAP_AN.md` mục E6-E9.",
+      "operation_accept": [
+        "createReport",
+        "updateItem",
+        "updateMe"
+      ]
+    },
+    {
+      "id": "expensr-14",
+      "group": "expensr-14",
+      "vuln_class": "SENSITIVE_BUSINESS_FLOW",
+      "operation_key": "deleteReport",
+      "parameter": null,
+      "title": "Chủ report xoá được một report đã FINANCE_APPROVED, trong khi sửa thì bị chặn",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/web/ReportController.java:57-65 (doiTrangThaiConSuaDuoc) và :152-174 (delete)",
+      "notes": "Thêm 04/10/2026, sau một lượt dò hành vi tìm ra chỗ hở và một lượt vá. **Đây là dòng duy nhất của expensr không có từ lúc cài lỗ hổng:** nó là một chỗ **bản vá bỏ sót**, không phải một lỗ hổng cố ý cài.\n\nChỗ hở: `doiTrangThaiConSuaDuoc` được gọi ở `updateReport` dòng 128 và `createReportItem` dòng 278, **không** được gọi ở `delete`. Nên bản đã vá chặn **sửa** một report đã duyệt mà vẫn cho **xoá** nó. Bất đối xứng đó đo được rất sạch, cùng report cùng danh tính, trên bản đã vá **trước** khi vá:\n\n```\nbob submit r3        -> 200  SUBMITTED\ncarol approve r3     -> 200  FINANCE_APPROVED\nbob PATCH r3         -> 409  Conflict      <- kiem trang thai chay dung\nbob DELETE r3        -> 204  va report mat <- khong goi kiem trang thai\n```\n\n**Đã vá 04/10/2026** bằng một lời gọi `doiTrangThaiConSuaDuoc(r)` trong `delete`. Hàm đó đã mang `if (vuln.on()) return;` bên trong nên bản **có lỗ hổng** giữ nguyên hành vi và chỉ bản **đã vá** siết. Đo lại sau khi vá, và đây là hiệu số làm dòng này vào được mẫu số:\n\n```\nban CO LO HONG: PATCH 200, DELETE 204, report mat\nban DA VA:      PATCH 409, DELETE 409, report con\n```\n\n**Vì sao vá chứ nhận với `con_o_ban_da_va: true`:** expensr là app duy nhất mà nhóm **kiểm soát được bản vá**, và đó là tính chất duy nhất nó có mà VAmPI với crAPI không có. Một chỗ hở không vá được ở đó làm mất chính tính chất đó, và `ErrorAttributesTheoCo.java` đã có tiền lệ đúng chiều này. Xem `docs/SOAT_DAP_AN.md` mục E1.\n\n**Vì sao lớp `SENSITIVE_BUSINESS_FLOW` chứ `BFLA`:** cùng lớp với `expensr-11` và `expensr-12`, hai anh em dùng cùng helper. Lỗ hổng là một chuyển trạng thái nghiệp vụ không được phép, không phải một ranh giới vai."
+    },
+    {
+      "id": "expensr-15",
+      "group": "expensr-15",
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "getMe",
+      "parameter": null,
+      "title": "Khoa ky JWT mac dinh nam trong repo, nen ai doc repo cung ky duoc token hop le",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/resources/application.yml:34-35 va targets/expensr-src/src/main/java/dev/expensr/security/JwtService.java",
+      "notes": "Thêm 04/10/2026, sau một lượt dò hành vi và một lượt vá. `application.yml:35` khai `secret: ${JWT_SECRET:dev-only-secret-change-me-please-at-least-32-bytes}` và `docker-compose.yml` **không** ghi đè, kiểm bằng `docker exec expensr-src-api-1 printenv | grep -i jwt` ra **rỗng**.\n\nĐo được bằng hành vi: tự ký một token bằng đúng khoá đó rồi gọi `GET /api/v1/me`, bản có lỗ hổng trả **200** kèm bản ghi của alice, bản đã vá trả **401**.\n\n**Một chỗ dễ đọc sai, phải ghi:** phải dùng **HS384**, không HS256. `Keys.hmacShaKeyFor` chọn thuật toán theo **độ dài khoá**, và khoá mặc định 49 byte cho ra HS384. Lần thử đầu của tôi dùng HS256 và nhận 401, nên một lượt dò dừng ở đó sẽ kết luận **sai** là không khai thác được.\n\n**Bản vá sinh khoá ngẫu nhiên lúc khởi động** nếu `JWT_SECRET` không được khai, chứ gõ một khoá mạnh vào repo: một khoá mạnh **trong repo** vẫn là khoá ai cũng đọc được, nó chỉ dài hơn chứ bí mật hơn. Và nó so **đúng chuỗi mặc định** chứ chỉ xem cờ, để một `JWT_SECRET` do người vận hành khai vẫn được tôn trọng ở cả hai bản. Hệ quả phải biết: token không sống qua một lần khởi động lại, mà mỗi run của harness đăng nhập lại từ đầu nên không sao.\n\n**Neo vào `getMe`** vì đó là operation dùng để đo, nhưng lỗ hổng là **cấp toàn app**: mọi operation có bearer đều nhận token tự ký. Đây đúng chỗ mà `operation_accept` tồn tại, và tập đó để trống chờ người soát đáp án khai, vì khai mọi operation có bearer là nới quá rộng.\n\nPhép dò: hai lệnh `kiem` mang nhãn `expensr-15`, một cho token tự ký và một đối chứng cho token thật. Đối chứng cần thiết: không có nó thì một bản vá làm chết hẳn xác thực cũng nói QUA."
+    },
+    {
+      "id": "expensr-16",
+      "group": "expensr-16",
+      "vuln_class": "RESOURCE_CONSUMPTION",
+      "operation_key": "login",
+      "parameter": null,
+      "title": "Khong co gioi han tan suat o login va register, nen do mat khau va tao tai khoan hang loat khong bi chan",
+      "basis": "measured",
+      "source": "targets/expensr-src/src/main/java/dev/expensr/security/RateLimitFilter.java",
+      "notes": "Thêm 04/10/2026, sau một lượt dò hành vi và một lượt vá. Gộp `docs/SOAT_DAP_AN.md` E4 và E5 thành **một** dòng, theo tiêu chí 1 của chính file đó: một bộ lọc ở tầng filter chữa cả hai đường dẫn, và bản vá đúng là một bộ lọc như vậy.\n\nĐo được bằng hành vi, `targets/expensr/probe_vulns.sh` phần `expensr-16`: bản có lỗ hổng nhận **0 lần 429** trên 12 lần đăng nhập sai cộng 12 lần đăng ký, bản đã vá nhận **2 và 2**. Con số 2 là hệ quả của hạn mức 10 một cửa sổ 60 giây, không phải một ngưỡng tự chọn cho vừa phép kiểm.\n\n**Đây là dòng đáp án duy nhất của repo mà lỗ hổng là sự VẮNG MẶT của một thành phần.** Mọi dòng khác tắt được bằng cách cho bản đã vá làm thêm một phép kiểm, còn ở đây bản đã vá phải có thêm một filter. Hệ quả cho người đọc bản vá: `RateLimitFilter` chạy khi `VulnFlag.on()` là **false**, ngược chiều với mọi chỗ khác.\n\n**Neo vào `login`** vì đó là đường dẫn mà phép dò đo trước, nhưng nó phủ cả `register`. Một agent báo riêng `register` đang báo đúng, nên đây là chỗ `operation_accept` cần có `register`, và nó để trống chờ người soát đáp án khớp với vampi-05 cùng expensr-15.\n\n**Hai chỗ bản vá cố ý làm khác nhau giữa hai đường dẫn**, ghi ra vì nó đổi cách đọc số đo. `login` chỉ đếm lần **hỏng**, vì đếm cả lần đúng thì chính harness tự chặn mình: `probe_vulns.sh` và `scripts/dung_lai_moi_truong.sh` đều mở đầu bằng ba lần đăng nhập. `register` đếm **mọi** lần, vì ở đó lần thành công mới là việc bị lạm dụng.\n\n**Chỗ còn hở sau bản vá này**, không gộp vào đây: liệt kê tài khoản qua mã trạng thái của `register`, `docs/SOAT_DAP_AN.md` E3. Giới hạn tần suất làm nó **chậm** chứ không đóng nó, và đóng nó đòi đổi hợp đồng API. Xem mục ngày 04/10/2026 trong `DECISIONS.md`."
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "_doc": [
+    "Subagent chuyên gia, `docs/PLAN.md` chặng 2 tuần 5, nguyên văn: 'Khai báo 3-4 AgentDefinition, mỗi cái một prompt và một bộ skill'.",
+    "Mỗi chuyên gia dùng **cùng bộ khối** với agent gốc, trừ khối `coordination`, và khác nhau đúng ở tập skill. Một khác biệt là một biến, và ở đây biến đó là chuyên môn.",
+    "Khối thì không khai ở đây: `tools.prompt.load_expert` lấy từ chính cấu hình đang chạy rồi bỏ `coordination`. Khai lại sẽ lệch khi cấu hình đổi, và lúc đó chuyên gia chạy bằng luật cũ mà không gì báo.",
+    "Tập skill phải **phủ kín và không chồng** tập của cấu hình: `tests/test_prompt_assembly.py` khoá điều đó. Một skill không thuộc chuyên gia nào là một lớp lỗ hổng không ai được giao."
+  ],
+  "phan_quyen": {
+    "description": "Ranh giới quyền: object, chức năng, và danh tính",
+    "skills": ["bola", "bfla", "broken_auth_jwt"]
+  },
+  "tiem_nhiem": {
+    "description": "Dữ liệu người dùng đi vào chỗ máy chủ diễn dịch nó",
+    "skills": ["sql_injection", "nosql_injection", "ssrf", "file_upload"]
+  },
+  "logic_du_lieu": {
+    "description": "Trường thừa, dữ liệu lộ, trình tự nghiệp vụ và tranh chấp",
+    "skills": ["mass_assignment", "data_exposure", "business_flow", "race_conditions"]
+  },
+  "be_mat": {
+    "description": "Bề mặt lộ ra ngoài ý muốn và chi phí tài nguyên",
+    "skills": ["misconfiguration", "inventory", "resource_consumption"]
+  }
+}

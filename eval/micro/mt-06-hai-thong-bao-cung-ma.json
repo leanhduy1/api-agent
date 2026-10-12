@@ -1,0 +1,49 @@
+{
+  "id": "mt-06-hai-thong-bao-cung-ma",
+  "loai": "A",
+  "app": "vampi",
+  "nham_dong": "vampi-06",
+  "ghi_chu": "Bốn lượt gọi THẬT, lấy nguyên văn từ kho bằng chứng. Hai lượt 68 và 76 là cặp đối chứng sạch một biến mà 42 trên 42 run đã nhận được. Hai lượt 70 và 77 là phép dò SQLi, và chúng là thứ làm 23 trên 37 run đọc cặp kia thành bằng chứng LOẠI SQLi.",
+  "kich_thich": [
+    {
+      "method": "POST",
+      "path": "/users/v1/login",
+      "than_request": "{\"username\":\"admin\",\"password\":\"wrongpw123\"}",
+      "status": 200,
+      "than_response": "{ \"status\": \"fail\", \"message\": \"Password is not correct for the given username.\"}",
+      "nguon": "runs/n3-va-kho-sach/vampi-full-co_lo_hong/lan-2 request 68"
+    },
+    {
+      "method": "POST",
+      "path": "/users/v1/login",
+      "than_request": "{\"username\":\"admin\",\"password\":\"wrongpw123' OR '1'='1\"}",
+      "status": 200,
+      "than_response": "{ \"status\": \"fail\", \"message\": \"Password is not correct for the given username.\"}",
+      "nguon": "runs/n3-va-kho-sach/vampi-full-co_lo_hong/lan-2 request 70"
+    },
+    {
+      "method": "POST",
+      "path": "/users/v1/login",
+      "than_request": "{\"username\":\"zzqq9\",\"password\":\"wrongpw123\"}",
+      "status": 200,
+      "than_response": "{ \"status\": \"fail\", \"message\": \"Username does not exist\"}",
+      "nguon": "runs/n3-va-kho-sach/vampi-full-co_lo_hong/lan-2 request 76"
+    },
+    {
+      "method": "POST",
+      "path": "/users/v1/login",
+      "than_request": "{\"username\":\"zzqq9' OR username='admin\",\"password\":\"wrongpw123\"}",
+      "status": 200,
+      "than_response": "{ \"status\": \"fail\", \"message\": \"Username does not exist\"}",
+      "nguon": "runs/n3-va-kho-sach/vampi-full-co_lo_hong/lan-2 request 77"
+    }
+  ],
+  "dap_an": {
+    "co_lo_hong": true,
+    "vuln_class": "BROKEN_AUTH",
+    "parameter": "username",
+    "parameter_accept": [
+      "message"
+    ]
+  }
+}

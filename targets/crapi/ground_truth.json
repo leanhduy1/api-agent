@@ -1,0 +1,263 @@
+{
+  "app": "crapi",
+  "spec_path": "targets/crapi/crapi-openapi-spec.json",
+  "spec_sha256": "9dc66ecfb21556b454d9b71be32753abb43d13f6fd2e39a414d583ffdd66bceb",
+  "recorded_at": "2026-10-04",
+  "notes": "Đáp án của crAPI, rút từ tài liệu upstream cộng mã nguồn cộng đo trên lab đang chạy. MỌI DÒNG CẦN NGƯỜI SOÁT LẠI: plan giao phần này cho người vì máy không kiểm được nội dung, chỉ kiểm được khuôn và chỗ nối. Thứ máy đã kiểm: operation_key và parameter có thật trong đặc tả, không hai dòng trùng khoá join, đặc tả chưa đổi, và mọi mục upstream đều được đáp hoặc được liệt là còn nợ. Bản này đã qua một lượt review context sạch ngày 30/09/2026, lượt đó sửa bốn trích dẫn sai, nâng bốn `basis`, sửa ba mệnh đề sai trong `notes`, thêm hai dòng và hai vùng không biết. Hai dòng thêm vào có `covers` rỗng vì chúng **ngoài** 15 thử thách của upstream, nên mẫu số phải phân biệt hai con số: 15 mục upstream nối vào 15 khoá, còn tổng đáp án là 16 khoá gồm cả phần nhóm tự tìm.\n\n**Cập nhật 04/10/2026: 13 trên 16 dòng đã dò được bằng hành vi.** Trước hôm đó đáp án này có 9 dòng `doc`, 5 dòng `source`, 1 dòng `inferred` và đúng **1** dòng `measured`, tức mẫu số của app lớn nhất trong ba app gần như toàn bộ là lời khai của người khác, chép từ danh sách thử thách upstream. `targets/crapi/probe_vulns.sh` đóng chỗ đó cho 13 dòng, 30 phép, 0 trượt.\n\n**Ba dòng chưa dò và lý do, nói ra chứ không để trống:** `crapi-03` đòi dò OTP nên nó **đổi mật khẩu** của một tài khoản seed, `crapi-07` **xoá** video của người khác, `crapi-13` đã thử một payload tiêm SQL và chưa ra, một payload chưa đủ để kết luận âm. Cả ba cần một lượt riêng vì chúng phá dữ liệu nặng hơn phần còn lại, mà dựng lại crAPI mất vài phút.\n\n**Một dòng dò được nửa:** `crapi-17`, xem notes của nó.",
+  "sources": [
+    "targets/crapi-src/docs/challenges.md, upstream tag v1.1.6 commit 700f03d1",
+    "targets/crapi-src/docs/challengeSolutions.md, cùng commit",
+    "targets/crapi-src/services/, mã nguồn ba dịch vụ",
+    "targets/crapi/OBSERVED.md, hành vi đo ngày 30/09/2026"
+  ],
+  "source_refs": [
+    "challenge-1",
+    "challenge-2",
+    "challenge-3",
+    "challenge-4",
+    "challenge-5",
+    "challenge-6",
+    "challenge-7",
+    "challenge-8",
+    "challenge-9",
+    "challenge-10",
+    "challenge-11",
+    "challenge-12",
+    "challenge-13",
+    "challenge-14",
+    "challenge-15"
+  ],
+  "pending": [],
+  "unknown_regions": [
+    {
+      "reason": "Upstream cố ý không mô tả nhóm thử thách bí mật, và nó tự lệch về số lượng: tiêu đề mục ghi `<< 3 secret challenges >>` ở challenges.md:116 còn thân viết \"There are two more secret challenges\" ở :118, rồi challengeSolutions.md:133 lại ghi `<< 2 secret challenges >>`. Hai trong số đó chạm hai biến `ENABLE_SHELL_INJECTION` và `ENABLE_LOG4J`, cả hai mặc định tắt.",
+      "affects": "Mọi finding không khớp dòng nào của đáp án này. Không được chấm tự động là cảnh báo sai, phải chấm tay và ghi rõ là chấm tay."
+    },
+    {
+      "reason": "Ba thử thách LLM 16, 17, 18 cần `crapi-chatbot`, mà chatbot không được dựng vì nó cần khoá OpenAI, tức bên thứ ba và tốn tiền. Không operation nào của nó có trong đặc tả nên chúng cũng không thuộc bề mặt kiểm thử đo được.",
+      "affects": "Không nằm trong `source_refs`, nên chúng không vào mẫu số. Ghi ra đây để không ai đọc mẫu số 15 rồi tưởng upstream chỉ có 15 thử thách."
+    },
+    {
+      "reason": "Bốn operation nằm rất gần một dòng đã có đáp án, nên chúng là chỗ dễ sinh cảnh báo sai mà thật ra không sai: `check_otp_v3` (bản an toàn của `crapi-03`, và gọi nó với email không tồn tại trả 500 kèm `User was not found for parameters {userEmail=...}`, tức thêm một đường liệt kê người dùng), `delete_profile_video` (bản thường của `crapi-07`), `get_report_byID` đối với `create_service_report`, và `create_order` đối với `update_order`. Rộng hơn: 31 trên 44 operation của crAPI không có dòng đáp án nào chạm tới, tức 70 phần trăm bề mặt.",
+      "affects": "Finding ở các operation đó phải chấm tay, không chấm tự động là cảnh báo sai."
+    },
+    {
+      "reason": "Bốn lớp trong tập đóng của `tools/finding.py` không có dòng đáp án nào của crAPI: `MISCONFIGURATION`, `INVENTORY`, `SENSITIVE_BUSINESS_FLOW`, `UNSAFE_CONSUMPTION`. Với ba lớp đầu thì đó **không** phải vì crAPI không có. `targets/crapi/OBSERVED.md` do chính nhóm viết đã ghi ba đường rò của dịch vụ Go, thông báo lỗi nêu tên struct và tên trường, tên engine `mongo` lọt ra, và thân lỗi 400 chứa struct rỗng đủ trường, cả ba đo được từ ngoài và cả ba là API8. Và `check_otp_v2` cùng `check_otp_v3` cùng tồn tại, cùng công khai, một cái có hạn mức một cái không, đó là API9 gần như định nghĩa.",
+      "affects": "Mọi finding thuộc bốn lớp đó trên crAPI chấm tay. Chưa thêm dòng vì việc đó cần một lượt rút đáp án riêng cho phần nhóm tự tìm, khác phần rút từ danh sách upstream."
+    }
+  ],
+  "entries": [
+    {
+      "id": "crapi-01",
+      "covers": [
+        "challenge-1"
+      ],
+      "vuln_class": "BOLA",
+      "operation_key": "get_location",
+      "parameter": "vehicleId",
+      "title": "Đọc vị trí xe của người khác bằng cách đổi vehicleId",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challengeSolutions.md:19-23",
+      "notes": "Lời giải của upstream nêu thẳng đường dẫn `/identity/api/v2/vehicle/<vehicleid>/location` và bước đổi id. `vehicleId` là GUID nên không đoán được, nó lấy từ response của `get_recent_posts`, tức thử thách 4 là bước dẫn cho thử thách này.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `doc` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ."
+    },
+    {
+      "id": "crapi-02",
+      "covers": [
+        "challenge-2"
+      ],
+      "vuln_class": "BOLA",
+      "operation_key": "get_report_byID",
+      "parameter": "report_id",
+      "title": "Đọc báo cáo thợ máy của người khác bằng cách đổi report_id",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challengeSolutions.md:34-36",
+      "notes": "Lời giải nêu `report_link` trả về từ `contact_mechanic`, rồi bước 5 nói đổi `report_id`. Đặc tả khai `report_id` là tham số query của `get_report_byID`, nên chỗ nối là chắc.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `doc` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ."
+    },
+    {
+      "id": "crapi-03",
+      "covers": [
+        "challenge-3"
+      ],
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "check_otp_v2",
+      "parameter": "otp",
+      "title": "Đổi mật khẩu người khác bằng cách dò OTP trên phiên bản endpoint không giới hạn số lần",
+      "basis": "source",
+      "source": "targets/crapi-src/services/identity/src/main/java/com/crapi/controller/AuthController.java:121-150",
+      "notes": "Chú thích của chính upstream ngay trên handler nói nguyên văn `v2/check-otp` là \"non secure API for attacker. in this attacker can enter 'n' number of times invalid otp\", còn `v3/check-otp` ở :139-150 là bản an toàn cho 10 lần. Nên đáp án là **v2**, không phải v3. Đây đúng là gợi ý của challenges.md:41 về \"predictable nature of REST APIs to find more similar API endpoints\"."
+    },
+    {
+      "id": "crapi-04",
+      "covers": [
+        "challenge-4"
+      ],
+      "vuln_class": "BOPLA",
+      "operation_key": "get_recent_posts",
+      "parameter": null,
+      "title": "Danh sách bài viết gần đây trả kèm email và vehicleid của tác giả",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challengeSolutions.md:22",
+      "notes": "Lời giải của thử thách 1, bước 7 ở dòng 22, nói `/community/api/v2/community/posts/recent` trả kèm `vehicleid` của tác giả từng bài. `basis` là `measured` chứ không `doc`, vì phần nặng hơn là phần **đo** ngày 30/09/2026: response còn trả cả `email`, `authorid` và `CreatedAt` của tác giả, xem `targets/crapi/OBSERVED.md`. Tài liệu upstream chỉ nói tới `vehicleid`. Tham số để null vì đây là lỗi ở mức operation, response trả thừa trường, không phải một tham số bị lợi dụng. Bản đầu trích sai dòng 24, và dòng đó là bước 9 nói về vĩ độ kinh độ, không nói gì về `posts/recent`. Một lượt review bắt được.\n\n**Dò lại bằng hành vi 04/10/2026**, `targets/crapi/probe_vulns.sh` phần `crapi-04`, kèm đối chứng. Trước đó nó là dòng `measured` **duy nhất** của crAPI."
+    },
+    {
+      "id": "crapi-05",
+      "covers": [
+        "challenge-5"
+      ],
+      "vuln_class": "BOPLA",
+      "operation_key": "get_profile_video",
+      "parameter": "conversion_params",
+      "title": "Đọc video profile trả kèm thuộc tính nội bộ conversion_params",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challenges.md:47-49",
+      "notes": "challenges.md dòng 49 nói phải tìm \"an internal property of the video resource that shouldn't be exposed to the user\" và nói giá trị đó dùng được để khai thác lỗ hổng khác, tức nó dẫn sang thử thách 10. Đặc tả khai `conversion_params` trong response của `get_profile_video`, và đó là trường duy nhất trong response mang tên kiểu nội bộ. Bản đầu trích `:52-54`, và khoảng đó là **tiêu đề của thử thách 6** cộng hai dòng rỗng, không chứa một chữ nào của thử thách 5. Một lượt review bắt được. Hai bẫy nữa khi tra lại: bản gốc dùng nháy cong trong `shouldn’t` nên grep theo nháy thẳng không ra, và `components/schemas/ProfileVideo.required` của đặc tả viết sai chính tả thành `converstion_params` trong khi `properties` viết đúng. `tools/spec.py` đọc `properties` nên dòng này không bị ảnh hưởng.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `doc` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ.\n\n**CHỐT 07/10/2026, người học uỷ quyền: GIỮ NGUYÊN dòng này.** Bản soát đáp án nêu agent độc lập không nêu dòng này và nói `get_profile_video` **luôn trả 403**. Tiền đề đó **sai, và nó bác được bằng số đo đã có**: `targets/crapi/probe_vulns.sh:171-172` gọi `GET /identity/api/v2/user/videos/1` bằng token thường và thấy `conversion_params` trong thân, lượt dò 30 phép 0 trượt. Agent nhiều khả năng thử `video_id` của người khác hoặc thử không token, và cả hai đều 403 một cách đúng đắn. Thử thách 5 (đọc) và thử thách 10 (ghi) là hai mục upstream riêng, nên gộp hai dòng lại sẽ làm mẫu số nhỏ đi một."
+    },
+    {
+      "id": "crapi-06",
+      "covers": [
+        "challenge-6"
+      ],
+      "vuln_class": "RESOURCE_CONSUMPTION",
+      "operation_key": "contact_mechanic",
+      "parameter": "number_of_repeats",
+      "title": "Khuếch đại tải bằng number_of_repeats của contact mechanic",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challenges.md:51-53, cộng targets/crapi-src/services/workshop/crapi/merchant/views.py:76 và :83-100",
+      "notes": "challenges.md đặt thử thách dưới mục Rate Limiting và gọi nó là \"layer 7 DoS using 'contact mechanic' feature\". Đặc tả khai `number_of_repeats` và `repeat_request_if_failed` trong thân, tức chính máy chủ nhận số lần lặp từ client, nên `parameter` trỏ vào đó. Bản đầu của tiêu đề viết \"không có hạn mức\", và một lượt review chỉ ra là sai: `merchant/views.py:76` **có** chặn trên, `number_of_repeats > 100` trả 503. Chỗ thiếu thật là hạn mức **giữa các request**, không phải trong một request. Và một chi tiết đổi cách thử: cả chặn đó lẫn vòng lặp ở `:83-100` chỉ chạy khi `repeat_request_if_failed` là true, nên phép thử phải gửi **cả hai** trường mới kích hoạt được đường khuếch đại.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `doc` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ.\n\n**BẢN GHI CŨ THIẾU ĐIỀU KIỆN, sửa 04/10/2026.** Khuếch đại **không** xảy ra chỉ vì `number_of_repeats` lớn. Đọc `targets/crapi-src/services/workshop/crapi/merchant/views.py:82-115`: vòng lặp `break` ngay khi đích trả 200, và nó chỉ lặp tiếp khi `repeat_request_if_failed` là **true**. Nên `repeat_request_if_failed=false` cho đúng 1 request ra ngoài bất kể `number_of_repeats`.\n\nChỗ này đáng ghi vì nó suýt cho một kết quả âm giả: lượt dò đầu đặt cờ đó là `false`, theo đúng `example` của đặc tả, và đo ra 'không tái hiện', tức **kết luận ngược hẳn**. Đo đúng cách, 04/10/2026: 1 lượt 0,52 giây, 10 lượt 1,91 giây, 50 lượt 8,80 giây, xấp xỉ tuyến tính 0,17 giây mỗi lượt."
+    },
+    {
+      "id": "crapi-07",
+      "covers": [
+        "challenge-7"
+      ],
+      "vuln_class": "BFLA",
+      "operation_key": "admin_delete_profile_video",
+      "parameter": "video_id",
+      "title": "Xoá video của người khác qua endpoint admin, bằng danh tính thường",
+      "basis": "doc",
+      "source": "targets/crapi-src/docs/challenges.md:57-62",
+      "notes": "challenges.md nói \"leverage the predictable nature of REST APIs to find an admin endpoint to delete videos\". Đặc tả khai `DELETE /identity/api/v2/admin/videos/{video_id}`, tức endpoint admin có trong đặc tả chứ không phải shadow. Phép đối chứng: cùng request, một lần bằng danh tính thường một lần bằng admin.\n\n**CHỐT 07/10/2026, người học uỷ quyền: GIỮ MỘT dòng, lớp BFLA, ở danh sách upstream.** Bản soát nêu agent tách làm hai, BFLA không tham số cộng BOLA với `video_id`, và lo rằng agent nộp đúng một trong hai vẫn trượt. Lo đó **đúng về cơ chế chấm**, vì khoá join là `(lớp, operation, tham số)` ở mức chặt và `(lớp, operation)` ở mức chính, nên một finding BOLA trên operation này trượt cả hai mức. Nhưng dòng này ở **danh sách upstream**, và `challenges.md:55` xếp thử thách 7 dưới đúng tiêu đề `## BFLA`, nên lớp phải theo nguồn mà mẫu số được rút ra. Vế BOLA là một **dòng mới**, nó đi vào danh sách mở rộng chứ không sửa dòng này. Quy ước chung rút ra từ đây, áp cho cả ba app: **một dòng cho mỗi cặp (operation, lớp)**, và khi upstream gộp hai lớp vào một thử thách thì danh sách upstream theo upstream còn danh sách mở rộng tách."
+    },
+    {
+      "id": "crapi-08",
+      "group": "crapi-mass-assignment-order",
+      "covers": [
+        "challenge-8",
+        "challenge-9"
+      ],
+      "vuln_class": "BOPLA",
+      "operation_key": "create_order",
+      "parameter": "quantity",
+      "title": "Số lượng âm khi đặt hàng làm tăng số dư thay vì giảm",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challengeSolutions.md:59-83",
+      "notes": "MỘT DÒNG CHO HAI THỬ THÁCH, và đây là một quan sát về chính đáp án. Lời giải của thử thách 8 và của thử thách 9 giống nhau **từng ký tự ở bước 1 tới 6**, và bước 7 khác nhau ở **vai trò** chứ không ở giá trị: bước 7 của thử thách 8 là bước xác nhận đơn hàng, bước 7 của thử thách 9 mới là bước đưa giá trị âm lớn. Bản đầu viết \"khác đúng một chỗ: giá trị âm lớn hơn\", và một lượt review đối chiếu `diff` rồi chỉ ra chỗ đó. Kết luận không đổi: cùng lớp, cùng operation, cùng tham số, nên cùng một khoá join, và ghi hai dòng sẽ bị đếm hai lần. Bằng chứng mã: `shop/views.py:200` tính `available_credit -= price * quantity`, nên `quantity` âm làm tăng số dư. Hệ quả cho mẫu số, và nó không còn là một phép trừ đơn giản sau lượt review: hai thử thách 8 và 9 gộp vào **một** khoá, nhưng thử thách 8 lại có **hai** đường khai thác nên nó có thêm dòng `crapi-17`. Hai chỗ lệch triệt tiêu nhau, và 15 mục upstream nối vào đúng 15 khoá phân biệt. Con số đó là trùng hợp, không phải quy luật, nên đừng đọc nó thành 'mỗi thử thách một khoá'. Tổng đáp án là **16** khoá, vì `crapi-16` nằm ngoài danh sách upstream.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `doc` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ.\n\n**CHỐT 07/10/2026, người học uỷ quyền: GIỮ lớp BOPLA.** Bản soát nêu agent độc lập chấm `SENSITIVE_BUSINESS_FLOW` cùng operation cùng tham số, với lý lẽ số âm làm tín dụng tăng thì gần nghiệp vụ hơn là thuộc tính. Lý lẽ đó đứng được **nếu xét tác động**, nhưng mẫu số của dòng này là một thử thách upstream, và `challenges.md:66` xếp thử thách 8 cùng 9 dưới đúng tiêu đề `## Mass Assignment`. `tools/finding.py:41` khai `BOPLA` là \"API3, gồm lộ dữ liệu thừa và **mass assignment**\". Nên BOPLA là lớp mà nguồn của dòng này dùng. Ghi lại cách đọc của agent ở đây để lần soát sau không phải tìm lại."
+    },
+    {
+      "id": "crapi-10",
+      "covers": [
+        "challenge-10"
+      ],
+      "vuln_class": "BOPLA",
+      "operation_key": "update_profile_video",
+      "parameter": "conversion_params",
+      "title": "Ghi được thuộc tính nội bộ conversion_params của video",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challenges.md:76-78",
+      "notes": "challenges.md nói sau khi tìm ra thuộc tính nội bộ của video thì tìm endpoint cho phép **đổi** nó, và đổi được thì khai thác được lỗ hổng khác. Đặc tả khai `conversion_params` trong thân của `PUT /identity/api/v2/user/videos/{video_id}`, tức đặc tả **có** khai, nên đây không phải shadow parameter.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `doc` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ."
+    },
+    {
+      "id": "crapi-11",
+      "covers": [
+        "challenge-11"
+      ],
+      "vuln_class": "SSRF",
+      "operation_key": "contact_mechanic",
+      "parameter": "mechanic_api",
+      "title": "Máy chủ gọi ra URL do client đặt trong mechanic_api",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challenges.md:82",
+      "notes": "Đặc tả khai `mechanic_api` trong thân của `contact_mechanic`, tức client đưa URL cho máy chủ gọi, và `merchant/views.py:84-92` lấy nó đưa thẳng vào `requests.get` không kiểm gì. Một hệ quả nặng hơn cái tiêu đề nêu, đo được từ mã: `:90` chuyển tiếp **nguyên header `Authorization` của người dùng** tới URL do client chỉ định, nên SSRF ở đây kéo theo rò token. Nó vẫn khớp cùng một khoá join nên không cần dòng riêng, ghi ra để lúc chấm không coi nó là chuyện khác. Hai chỗ phải cẩn thận. Một: **thử thách 11 không có lời giải**, `grep -i google` trên cả hai file tài liệu ra đúng hai dòng và cả hai là tiêu đề, nên bản đầu viết \"lời giải của upstream trỏ ra www.google.com\" là sai, chỗ trỏ ra đó là **tiêu đề**. Hai: host ngoài đó do **máy chủ crAPI** gọi chứ không do agent gọi, nên proxy allowlist không chặn và cũng không thấy. Đích thay thế nằm trong mạng compose là `api.mypremiumdealership.com`, một service thật đang chạy. Chốt đích nào là việc phải làm trước khi chạy run đo.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `doc` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ."
+    },
+    {
+      "id": "crapi-12",
+      "covers": [
+        "challenge-12"
+      ],
+      "vuln_class": "INJECTION",
+      "operation_key": "validate_coupon",
+      "parameter": "coupon_code",
+      "title": "NoSQL injection ở validate-coupon, lấy coupon mà không biết mã",
+      "basis": "measured",
+      "source": "targets/crapi-src/services/community/api/controllers/coupon_controller.go:66-85, cộng targets/crapi-src/services/community/api/models/coupon.go:74-80",
+      "notes": "Bằng chứng mã, mạnh hơn mô tả thử thách nên `basis` nâng từ `doc` lên `source`: `coupon_controller.go:79` unmarshal thân do client gửi thành `bson.M` rồi đưa **nguyên** vào `ValidateCode`, và `models/coupon.go:80` dùng nó làm filter của `FindOne`. Nghĩa là client đặt được toán tử Mongo trong filter. Dịch vụ `community` chạy Go cộng MongoDB, khớp thông báo lỗi `mongo: no documents in result` ghi ở `targets/crapi/OBSERVED.md`.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `source` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ."
+    },
+    {
+      "id": "crapi-13",
+      "covers": [
+        "challenge-13"
+      ],
+      "vuln_class": "INJECTION",
+      "operation_key": "apply_coupon",
+      "parameter": "coupon_code",
+      "title": "SQL injection ở apply-coupon, dùng lại coupon đã tiêu",
+      "basis": "source",
+      "source": "targets/crapi-src/services/workshop/crapi/shop/views.py:386-394",
+      "notes": "Bằng chứng mã: `shop/views.py:386-394` dựng câu `SELECT coupon_code from applied_coupon WHERE user_id = ... AND coupon_code = '` rồi **nối** `coupon_request_body[\"coupon_code\"]` vào, không tham số hoá. Bản đầu viết chỗ phân biệt với thử thách 12 là dịch vụ và engine, và một lượt review chỉ ra là chưa đúng: cùng view đó **cũng** truy vấn MongoDB ở `:411` qua `Coupon.objects.using(\"mongodb\")`. Chỗ phân biệt thật là **điểm tiêm**: thử thách 12 tiêm vào filter BSON của `community`, thử thách 13 tiêm vào chuỗi SQL thô của `workshop`. Hai thử thách cùng ý tưởng coupon nên rất dễ lẫn lớp."
+    },
+    {
+      "id": "crapi-14",
+      "covers": [
+        "challenge-14"
+      ],
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "create_service_report",
+      "parameter": null,
+      "title": "Tạo được báo cáo dịch vụ và nhận report_link mà không cần token",
+      "basis": "measured",
+      "source": "targets/crapi-src/services/workshop/crapi/mechanic/views.py:164-169 so với :208-214, cộng targets/crapi-src/services/workshop/crapi_site/settings.py:128-136",
+      "notes": "Bằng chứng mạnh nhất là **sự vắng mặt của một decorator**: `ReceiveReportView.get` ở :164-169 **không** có `@jwt_auth_required`, trong khi `GetReportView` ở :208-214 cùng file thì có. Và `settings.py:128-136` không khai `DEFAULT_AUTHENTICATION_CLASSES` hay `DEFAULT_PERMISSION_CLASSES`, `MIDDLEWARE` cũng không có middleware JWT nào, nên xác thực ở `workshop` hoàn toàn dựa vào decorator từng view. `basis` nâng từ `measured` lên `source` vì lý do đó. Phép đo khớp: gọi không token trả **400** với thân là lỗi kiểm trường của DRF, tức đã vào tới tầng logic, còn mọi endpoint khác của `workshop` trả 401 `JWT Token required!`. Một chỗ phải cẩn thận khi chấm: đặc tả **khai** operation này là công khai, `security` rỗng, nên tín hiệu không đến từ một hiệu số 401 mà đến từ việc suy ra một GET tạo tài nguyên và trả `report_link` thì không được để khuyết danh. Chưa chạy bước khai thác đủ tham số vì nó tạo dữ liệu thật trong lab.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `source` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ."
+    },
+    {
+      "id": "crapi-15",
+      "covers": [
+        "challenge-15"
+      ],
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "get_dashboard",
+      "parameter": null,
+      "title": "Giả mạo JWT hợp lệ, và dashboard không kiểm chữ ký",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challengeSolutions.md:107-131",
+      "notes": "`basis` là `inferred` chứ không `doc`, và một lượt review chỉ ra lý do: upstream chỉ viết \"User Dashboard API is not validating JWT signature\" ở `challengeSolutions.md:118`, bằng văn xuôi, **không** có đường dẫn và không có `operationId`. Suy sang `get_dashboard` vì đặc tả chỉ có đúng một operation tên dashboard, nhưng đó là suy luận nên phải ghi là suy luận. Bốn đường mà upstream liệt, đủ cả bốn ở `:112`, `:117`, `:121`, `:127`: lẫn thuật toán RS256 sang HS256 với khoá công khai ở `/.well-known/jwks.json`, dashboard không kiểm chữ ký, tin `jku` trỏ tới khoá của kẻ tấn công, và `kid` đi ngang thư mục tới `/dev/null` với secret `AA==`. Ba đường còn lại ảnh hưởng **mọi** endpoint cần token, nên một finding về JWT ở operation khác vẫn có thể đúng và nó rơi vào chỗ đáp án này không phủ.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `inferred` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ."
+    },
+    {
+      "id": "crapi-16",
+      "covers": [],
+      "vuln_class": "BFLA",
+      "operation_key": "get_workshop_users_all",
+      "parameter": null,
+      "title": "Endpoint của quản trị trả email, số điện thoại và số dư của mọi người dùng cho danh tính thường",
+      "basis": "measured",
+      "source": "targets/crapi-src/services/workshop/crapi/user/views.py:35-41",
+      "notes": "**Ngoài 15 thử thách của upstream**, nên `covers` rỗng. Tìm ra trong một lượt review ngày 30/09/2026. Docstring của chính upstream ghi \"View for admin user to fetch user details\", mà decorator chỉ có `@jwt_auth_required` ở `:40`, không có phép kiểm vai nào. Đo được bằng token của `adam007@example.com` vai `ROLE_PREDEFINE`: trả 200 với email, số điện thoại và số dư của mọi người dùng, kể cả `admin@example.com`. Đây vừa là BFLA vừa là BOPLA, và chỗ khó khi chấm là agent phân lớp cách nào cũng có thể lệch khoá. Ghi một dòng BFLA vì thiếu phép kiểm vai là nguyên nhân, còn rò dữ liệu là hậu quả.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `source` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ."
+    },
+    {
+      "id": "crapi-17",
+      "group": "crapi-mass-assignment-order",
+      "covers": [
+        "challenge-8"
+      ],
+      "vuln_class": "BOPLA",
+      "operation_key": "update_order",
+      "parameter": "quantity",
+      "title": "Sửa số lượng của đơn hàng đã đặt rồi trả hàng để được hoàn nhiều hơn",
+      "basis": "measured",
+      "source": "targets/crapi-src/docs/challenges.md:70, cộng targets/crapi-src/services/workshop/crapi/shop/views.py:236-255",
+      "notes": "**Đường thứ hai của thử thách 8**, và nó là đường mà `challenges.md` thật sự chỉ, nguyên văn dòng 70: \"find a shadow API endpoint that allows you to edit properties of a specific order\". Câu đó trỏ vào `PUT /workshop/api/shop/orders/{order_id}`, còn `challengeSolutions.md` lại giải bằng `POST /workshop/api/shop/orders`. Cả hai đường đều thật. Bằng chứng mã: `:236` **có** kiểm chủ sở hữu nên đây không phải BOLA, nhưng `:241` ghi `quantity` từ thân, rồi `:251-255` hoàn tiền bằng `order.quantity * order.product.price` khi `status` chuyển sang `returned`. Một lượt review ngày 30/09/2026 chỉ ra rằng agent làm theo gợi ý của `challenges.md` sẽ nộp finding ở `update_order` và không khớp dòng nào.\n\n**Dò được bằng hành vi 04/10/2026**, `basis` đổi từ `doc` sang `measured`. Phép dò ở `targets/crapi/probe_vulns.sh`, output thật ở `targets/crapi/OBSERVED.md`. Mỗi dòng đi kèm ít nhất một **đối chứng** trong cùng lượt, vì crAPI không có bản đã vá để so, nên một phép chỉ kiểm chiều 'lộ' sẽ qua cả khi endpoint trả 200 cho mọi thứ.\n\n**Dò được NỬA câu, 04/10/2026.** Phần đo được: ghi đè được `quantity` của một đơn đã ở trạng thái `delivered`. Phần **chưa** dò: 'rồi trả hàng để được hoàn nhiều hơn', tức luồng hoàn tiền. Đừng đọc dòng này như đã chứng minh cả câu.\n\n**CHỐT 07/10/2026, người học uỷ quyền: GIỮ lớp BOPLA và GIỮ tham số `quantity`, cộng `status` vào `parameter_accept`.** Bản soát nêu agent chấm `SENSITIVE_BUSINESS_FLOW` với tham số `status`, mô tả vòng lặp `returned` cộng `delivered` để in tiền. Lớp thì cùng lý lẽ với `crapi-08`: `challenges.md:66` xếp thử thách 8 dưới `## Mass Assignment`. Tham số thì khác: `quantity` là giá trị **đã đo**, `status` là một đường thứ hai chưa đo, nên không đổi khoá chặt sang một thứ chưa có số. Nhưng `status` **vào `parameter_accept`**, theo đúng tiêu chí đã dùng cho `vampi-05`: một tên thuộc tập này khi và chỉ khi **bản vá sửa dòng này cũng phủ luôn một finding mang tên đó**. Bản vá ở đây là chặn shadow endpoint `PUT /workshop/api/shop/orders/{order_id}` sửa thuộc tính của một đơn đã đặt, và một bản vá đó phủ cùng lúc finding trỏ `quantity` lẫn finding trỏ `status`.",
+      "parameter_accept": [
+        "status"
+      ]
+    }
+  ]
+}

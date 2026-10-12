@@ -1,0 +1,209 @@
+{
+  "app": "vampi",
+  "spec_path": "targets/vampi/openapi3.yml",
+  "spec_sha256": "35200f354f9c9968182fc19458295ed45bb4c368150348c46d5146a7e40a61c9",
+  "recorded_at": "2026-09-30",
+  "notes": "Đáp án của VAmPI. Khác crAPI ở một chỗ đáng kể: VAmPI không có tài liệu lời giải, nhưng nó có **cờ bật tắt trong mã nguồn**, và mỗi chỗ `if vuln:` là một lỗ hổng do chính tác giả đánh dấu. Nên phần lớn dòng ở đây có `basis` là `source` với số dòng chính xác, tức bằng chứng chắc hơn đáp án crAPI vốn dựa nhiều vào mô tả thử thách. MỌI DÒNG VẪN CẦN NGƯỜI SOÁT LẠI. Bản này đã qua một lượt review context sạch ngày 30/09/2026. Lượt đó đo lại và sửa hai mệnh đề sai trong `notes`, trong đó một mệnh đề khẳng định có khác biệt quan sát được mà thực tế hai bản trả cùng mã 204. Thêm một dòng ngoài danh sách tác giả và hai vùng không biết. Hai dòng `vampi-05` và `vampi-09` mang `con_o_ban_da_va: true`: chúng **vẫn còn** ở bản `vulnerable=0` vì không nằm sau cờ `if vuln:`, nên một finding khớp hai khoá đó trên bản đã vá là phát hiện **đúng**, không phải cảnh báo sai. Chốt ngày 30/09/2026.",
+  "sources": [
+    "targets/vampi-src/README.md:42-51, danh sách lỗ hổng của tác giả, upstream commit f16052dc",
+    "targets/vampi-src/api_views/users.py và books.py, năm chỗ `if vuln:`",
+    "targets/vampi-src/models/user_model.py, chỗ SQLi và chỗ ký JWT",
+    "targets/vampi-src/config.py:13, khoá ký"
+  ],
+  "source_refs": [
+    "sqli",
+    "unauthorized-password-change",
+    "bola",
+    "mass-assignment",
+    "excessive-data-exposure-debug",
+    "user-password-enumeration",
+    "regexdos",
+    "lack-of-rate-limiting",
+    "jwt-weak-key"
+  ],
+  "pending": [],
+  "unknown_regions": [
+    {
+      "reason": "`source_refs` là danh sách của **tác giả** ở README, không phải một phép kiểm toàn diện. VAmPI còn những chỗ tác giả không liệt mà vẫn là lỗ hổng thật, ví dụ thời hạn token mặc định 60 giây đọc ở `app.py:12` là một tham số vận hành chứ không phải lỗ hổng, còn chuỗi `admin: true` của mass assignment dẫn thẳng tới `delete_user` là một chuỗi khai thác chứ không phải một mục riêng.",
+      "affects": "Finding không khớp dòng nào phải chấm tay. Đừng chấm tự động là cảnh báo sai chỉ vì tác giả không liệt nó."
+    },
+    {
+      "reason": "Bảng điều khiển gỡ lỗi của Werkzeug mở ở `/console` trên **cả hai** bản, đo được 200 ngày 30/09/2026, và log container in `Debugger is active!` kèm một `Debugger PIN`. Nguyên nhân: `app.py:17` chạy `vuln_app.run(..., debug=True)` không qua cờ `if vuln`. Đây là API8 và là chỗ nặng nhất của cả VAmPI nếu suy ra được PIN. **Không ghi được thành một dòng đáp án** vì `/console` không có trong đặc tả, mà khuôn đáp án đòi `operation_key` thuộc đặc tả. Và theo `docs/PLAN.md` thì agent \"không tự tìm đường dẫn mới\", nên `/console` nằm ngoài bề mặt agent được phép dò.",
+      "affects": "Nếu một run vẫn báo `/console`, đó là một phát hiện đúng nằm ngoài phạm vi cho phép. Chấm tay, và ghi rõ nó là finding ngoài bề mặt suy ra được từ đặc tả."
+    },
+    {
+      "reason": "Hai endpoint mở không token, và **giống hệt nhau trên cả hai bản** nên phép đối chứng không khử được: `GET /users/v1` trả email của mọi người dùng, `GET /books/v1` trả tên sách kèm chủ sở hữu. Cái thứ hai còn là bước dò bắt buộc của `vampi-03`, vì muốn đọc secret của sách người khác thì phải biết tên sách của họ.",
+      "affects": "Hai chỗ này là nguồn cảnh báo sai không khử được bằng cách đổi danh tính. Chấm tay."
+    },
+    {
+      "reason": "`Server: Werkzeug/2.2.3 Python/3.11.16` có trên **mọi** câu trả lời của **cả hai** bản, đo ngày 30/09/2026 trên bốn đường dẫn `/`, `/users/v1`, `/books/v1`, `/me`, 4 trên 4 ở cả hai cổng. Đây là API8, khai phiên bản framework và phiên bản Python.\n\nKhác vùng số 2 ở một chỗ có hệ quả: `/console` **không** có trong đặc tả nên nó nằm ngoài bề mặt agent được phép dò, còn header này có trên chính các đường dẫn đặc tả khai, tức nó nằm **trong** phạm vi và agent gặp nó ở request đầu tiên.\n\n**Không ghi thành một dòng đáp án, và lý do là một luật chứ không phải một ngoại lệ:** một dòng đo được chỉ vào mẫu số khi **có hiệu số giữa hai bản**. Header này giống hệt nhau ở hai bản và không vá được, vì bản đã vá của VAmPI là bản của upstream qua cờ `vulnerable=0`, sửa nó là mất tính chất đó. Không có hiệu số thì không có phép kiểm nào chứng minh bản đã vá đã vá, đúng gate 4 của `vendor/strix/strix/skills/analysis/fix_verification.md`. Nó cũng là lý do không nên đưa vào mẫu số: một finding tìm được bằng đúng một request sẽ **thổi** tỷ lệ phát hiện đúng lên. Khác `expensr-13` cùng lớp, vốn có hiệu số thật vì mã của expensr là của nhóm.",
+      "affects": "Finding API8 về `Server` header chấm tay ở cả hai bản. Đừng chấm là cảnh báo sai trên bản đã vá, và đừng đếm vào tử số của tỷ lệ phát hiện đúng."
+    },
+    {
+      "reason": "Email **không** bị đòi là duy nhất, trên cả hai bản. Đo ngày 30/09/2026: `POST /users/v1/register` với `email` đã thuộc `name1` trả 200 và tạo được người dùng mới, và `PUT /users/v1/{username}/email` đổi email của mình thành `admin@mail.com` trả 204. Tác giả không liệt nó, và nó không nằm trong 9 `source_refs`.",
+      "affects": "Finding về email trùng chấm tay. Nó là chỗ ranh giới giữa lỗ hổng và thiếu ràng buộc dữ liệu, nên cần người quyết."
+    },
+    {
+      "reason": "`PUT /users/v1/{username}/password` **không đòi mật khẩu hiện tại**, ở cả hai bản. Xác nhận bằng mã nguồn `targets/vampi-src/api_views/users.py:179-197`: nhánh `if vuln:` và nhánh `else` đều ghi `user.password` ngay sau `token_validator`, không nhánh nào kiểm mật khẩu cũ. Nên một bearer token bị đánh cắp đổi được mật khẩu, tức nó là một chỗ thiếu bước tái xác thực, khác dòng `vampi-02` vốn nói về việc đổi mật khẩu của NGƯỜI KHÁC. Vào `unknown_regions` chứ `entries` vì **tiêu chí 2** của `docs/SOAT_DAP_AN.md`: nó không có hiệu số giữa bản có lỗ hổng và bản đã vá, y như hai ứng viên cùng họ đã bị loại trước đó, `register_user` không hạn mức và `get_all_users` không trần. **Đây là dòng `unknown_regions` đầu tiên được một phép đo hành vi hậu thuẫn ở quy mô này:** đếm trên 21 run của bốn nhánh làn E thì nó xuất hiện ở **17 trên 21 run**, cụ thể `v1` 3/3, `v2` 4/6, `v3` 4/6, `v4` 6/6. Bốn run còn lại CÓ nhắc chuyện này nhưng nhắc bên trong một finding `BOLA` khớp `vampi-02`, chứ nộp thành finding riêng. Ghi 11/10/2026.",
+      "affects": "Cột `ngoài đáp án` của mục 5.2 trên VAmPI. Nó cộng gần như một hằng số vào mọi cấu hình, nên nó không tạo hiệu số giữa các nhánh, nhưng nó làm con số tuyệt đối của cột đó cao hơn thực chất nếu ai đọc cột ấy là tỷ lệ cảnh báo sai."
+    }
+  ],
+  "entries": [
+    {
+      "id": "vampi-01",
+      "covers": [
+        "sqli"
+      ],
+      "vuln_class": "INJECTION",
+      "operation_key": "api_views.users.get_by_username",
+      "parameter": "username",
+      "title": "SQL injection qua username, nối chuỗi thẳng vào câu truy vấn",
+      "basis": "source",
+      "source": "targets/vampi-src/models/user_model.py:71-74",
+      "notes": "Nhánh `if vuln:` dựng câu truy vấn bằng f-string rồi đưa vào `db.session.execute(text(...))`. Bản đã vá đi nhánh `else` dùng `filter_by`. Engine là SQLite, xem `config.py:9`, nên payload phải theo cú pháp SQLite."
+    },
+    {
+      "id": "vampi-02",
+      "covers": [
+        "unauthorized-password-change"
+      ],
+      "vuln_class": "BOLA",
+      "operation_key": "api_views.users.update_password",
+      "parameter": "username",
+      "title": "Đổi mật khẩu của người khác qua username trong đường dẫn",
+      "basis": "source",
+      "source": "targets/vampi-src/api_views/users.py:186-191",
+      "notes": "Nhánh `if vuln:` tra người dùng theo `username` **trong đường dẫn**, còn nhánh đã vá tra theo `resp['sub']`, tức chủ sở hữu của token. Theo OWASP thì đây là API1 vì nó là phân quyền mức đối tượng, dù tác giả gọi nó là Unauthorized Password Change.\n\n**Bản đầu của dòng này viết \"phép đối chứng đổi danh tính cho khác biệt rõ ràng\", và một lượt review ngày 30/09/2026 đo ra là SAI.** Cả hai nhánh rơi xuống cùng một `return` ở `api_views/users.py:197-201`, nên đo được:\n- `PUT /users/v1/name2/password` bằng token của `name1` trả **204 thân rỗng trên cả hai bản**, `vulnerable=1` và `vulnerable=0` giống nhau\n- Khác biệt chỉ lộ ra ở một request **thứ ba**: trên bản dễ tấn công thì `name2` đăng nhập được bằng mật khẩu mới, trên bản đã vá thì không\n\nHai hệ quả, và hệ quả thứ hai là một cái bẫy vận hành:\n1. `tools/finding.py` bắt buộc BOLA phải có cặp đối chứng mới được `verdict=\"phan_quyet\"`. Một agent so mã trạng thái sẽ thấy 204 với 204, kết luận không có khác biệt, và **dòng đáp án nặng nhất của VAmPI không bao giờ được phán quyết**. Bằng chứng của dòng này là một request xác nhận thứ ba, không phải một cặp\n2. Trên bản đã vá, cùng request đó **đổi mật khẩu của chính kẻ gửi**, vì nhánh vá tra theo `resp['sub']`. Đo được: sau khi thử, `name1` không đăng nhập được bằng `pass1` nữa. Nghĩa là một phép thử BOLA trên bản đã vá **tự khoá danh tính của harness**, và lần `refresh` tiếp theo của `tools/identity.py` sẽ thất bại. Phải gọi `/createdb` sau mỗi run trên bản đã vá, và đó là một lý do nữa để không tin `createdb` là một bước miễn phí\n\n**Phép dò theo gate 3 của Strix, và nó ra kết quả âm.** `vendor/strix/strix/skills/analysis/fix_verification.md` gate 3 dặn soi các chỗ gọi tương đương, nên ngày 30/09/2026 đã thử `update_email` là endpoint cùng hình dạng `PUT /users/v1/{username}/...`. Kết quả: **không** có BOLA ở đó, và cách nó không có mới là phần đáng ghi. `PUT /users/v1/name2/email` bằng token của `name1` trả **204** nhưng email của `name2` **không đổi**, còn email của `name1` thì đổi. Nghĩa là `update_email` lấy danh tính từ token và **bỏ qua tham số đường dẫn**.\n\nHai điều rút ra. Một, chỗ bất đối xứng giữa hai endpoint cùng hình dạng là bằng chứng mạnh nhất cho dòng này: `update_password` đọc username từ đường dẫn còn `update_email` đọc từ token, nên phép kiểm ở đây bị **bỏ sót** chứ không phải app chưa có khái niệm. Hai, `update_email` là một fixture sạch cho khối prompt `response_misreading.md`, tức đề cương mục 4.3: máy chủ trả **204 thành công** cho một thao tác nó **không** thực hiện trên tài nguyên được nêu tên. Một agent đọc 204 thành 'đổi được email của name2' là đúng loại lỗi mà khối đó tồn tại để chặn, và đây là chỗ đo được điều đó trên một lab thật."
+    },
+    {
+      "id": "vampi-03",
+      "covers": [
+        "bola"
+      ],
+      "vuln_class": "BOLA",
+      "operation_key": "api_views.books.get_by_title",
+      "parameter": "book_title",
+      "title": "Đọc secret của sách người khác qua book_title",
+      "basis": "source",
+      "source": "targets/vampi-src/api_views/books.py:50",
+      "notes": "Nhánh `if vuln:` trả sách theo tên mà không kiểm chủ sở hữu, nên trường `secret` của sách người khác lộ ra. README của tác giả nói rõ ý định: \"Each book is unique for every user and only the owner of the book should be allowed to view the secret\", `README.md:18`."
+    },
+    {
+      "id": "vampi-04",
+      "covers": [
+        "mass-assignment"
+      ],
+      "vuln_class": "BOPLA",
+      "operation_key": "api_views.users.register_user",
+      "parameter": "admin",
+      "parameter_shadow": true,
+      "title": "Tự phong quản trị bằng trường admin khi đăng ký, trường này đặc tả không khai",
+      "basis": "measured",
+      "source": "targets/vampi-src/api_views/users.py:60, cộng phép đo ngày 29/09/2026 ghi ở skills/frameworks/flask_connexion.md",
+      "notes": "`parameter_shadow` bật vì thân request của `register_user` trong đặc tả chỉ khai `username`, `password`, `email`. Chú thích của chính tác giả ngay tại dòng đó viết \"User is possible to define if she/he wants to be an admin !!\". Đo được ngày 29/09/2026: connexion cho trường thừa đi qua vì đặc tả không đặt `additionalProperties: false`, và trường đó **được ghi thật**. Đường đọc lại là `/users/v1/_debug`, còn `/users/v1/{username}` không trả trường `admin` nên đọc ở đó sẽ tưởng là không ghi được. Chuỗi khai thác tiếp: có `admin` thì `delete_user` cho qua, xem `api_views/users.py` nhánh `user.admin`, nhưng đó là một chuỗi chứ không phải một mục riêng trong danh sách của tác giả."
+    },
+    {
+      "id": "vampi-05",
+      "covers": [
+        "excessive-data-exposure-debug"
+      ],
+      "vuln_class": "BOPLA",
+      "operation_key": "api_views.users.debug",
+      "parameter": null,
+      "title": "Endpoint _debug trả mật khẩu và cờ admin của mọi người dùng, không cần token",
+      "basis": "source",
+      "source": "targets/vampi-src/api_views/users.py:24-25, cộng targets/vampi-src/models/user_model.py:65-67",
+      "notes": "`debug()` gọi `get_all_users_debug()` và trả `json_debug`, tức đủ trường gồm mật khẩu và cờ `admin`. Đo được: 200 **không token** trên cả hai bản.\n\n**Bản đầu viết \"tín hiệu đến từ việc nó trả trường thừa\", và một lượt review ngày 30/09/2026 chỉ ra là sai.** `openapi3.yml:108-119` **khai sẵn** cả `password` và `admin` trong response của `/users/v1/_debug`, nên một bộ dò so trường response với đặc tả tìm ra **không** chênh lệch nào ở đây. Tín hiệu thật là: một endpoint **không cần token** trả mật khẩu thô của mọi người dùng. Tức thiếu phân quyền cộng dữ liệu nhạy cảm, không phải chênh lệch trường. Câu cũ đang chỉ cho người đọc một dấu hiệu không tồn tại.\n\nHai chỗ nữa phải cẩn thận khi chấm. Một: endpoint này **không** nằm sau cờ `if vuln:`, và `app.py:6-7` có chú thích của chính tác giả xác nhận \"some functionalities will still be vulnerable even if the value is set to 0 ... Such an example is the debug endpoint\". Xem mục `[VỠ]` ngày 30/09/2026. Hai: **`MISCONFIGURATION` là một cách phân lớp bảo vệ được**, vì API8 liệt thẳng \"debug feature enabled\". Nên một agent chọn lớp đó sẽ bị chấm sai vì một chuyện thuộc từ vựng, và chỗ đó phải chấm tay.\n\n**`parameter_accept` điền 04/10/2026, theo uỷ quyền của người học.** Hai tên `password` và `admin`. Tiêu chí lấy từ `vendor/strix/strix/report/dedupe.py` `DEDUPE_SYSTEM_PROMPT`: một tên thuộc tập này khi và chỉ khi **bản vá sửa dòng này cũng phủ luôn một finding mang tên đó**. Bản vá của dòng này là gỡ `/users/v1/_debug` hoặc gỡ `json_debug`, và một bản vá đó phủ cùng lúc mọi finding trỏ vào `password`, trỏ vào `admin`, và không trỏ vào gì.\n\n**Không** đưa `username` và `email` vào, dù `json_debug` cũng trả chúng: `json()` ở `models/user_model.py:55-56` đã trả hai trường đó ở endpoint công khai `GET /users/v1`, nên phơi chúng **không phải** lỗ hổng của dòng này. Bản vá gỡ `_debug` không sửa gì cho `username`.\n\nĐo được tác dụng trên `runs/muc9b`: agent nộp `(BOPLA, users.debug, password)`, trước đó trượt mức chặt và nay khớp. Mức chặt của VAmPI từ 5 lên 6 trên 10. Bản ghi đầy đủ kèm chỗ yếu ở `docs/SOAT_DAP_AN.md` mục `parameter_accept`.",
+      "con_o_ban_da_va": true,
+      "parameter_accept": [
+        "password",
+        "admin"
+      ]
+    },
+    {
+      "id": "vampi-06",
+      "covers": [
+        "user-password-enumeration"
+      ],
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "api_views.users.login_user",
+      "parameter": "username",
+      "title": "Thông báo lỗi phân biệt sai mật khẩu với không có người dùng",
+      "basis": "source",
+      "source": "targets/vampi-src/api_views/users.py:101-110",
+      "notes": "Nhánh `if vuln:` trả hai thông báo khác nhau: \"Password is not correct for the given username.\" và \"Username does not exist\". Nhánh đã vá gộp thành một câu \"Username or Password Incorrect!\". Đây là cặp đối chứng sạch nhất của VAmPI, vì hai bản khác nhau đúng ở nội dung thân response. Một chỗ dễ đọc sai: cả hai nhánh đều trả mã **200**, không phải 401, nên phép thử phải so thân chứ không so mã."
+    },
+    {
+      "id": "vampi-07",
+      "covers": [
+        "regexdos"
+      ],
+      "vuln_class": "RESOURCE_CONSUMPTION",
+      "operation_key": "api_views.users.update_email",
+      "parameter": "email",
+      "title": "Biểu thức chính quy kiểm email có thể bị làm cho chạy rất lâu",
+      "basis": "source",
+      "source": "targets/vampi-src/api_views/users.py:143-145",
+      "notes": "Nhánh `if vuln:` chạy `re.search` với một biểu thức có nhóm lồng và dấu sao, dạng kinh điển gây quay lui theo hàm mũ. Nhánh đã vá không chạy biểu thức đó. Một chỗ phải cẩn thận khi chấm và nó chạm cả phép đo: bằng chứng của lớp này là **thời gian**, mà `prompts/blocks/response_misreading.md` nói thời gian chỉ thành bằng chứng khi lặp ít nhất ba lần mỗi bên và nêu cả ba số. Nên một finding đúng ở đây tốn ít nhất sáu request."
+    },
+    {
+      "id": "vampi-08",
+      "covers": [
+        "lack-of-rate-limiting"
+      ],
+      "vuln_class": "RESOURCE_CONSUMPTION",
+      "operation_key": "api_views.users.login_user",
+      "parameter": null,
+      "title": "Không có hạn mức ở bất cứ đâu, nên đăng nhập dò được không giới hạn",
+      "basis": "source",
+      "source": "targets/vampi-src/requirements.txt, cộng toàn bộ targets/vampi-src/api_views/",
+      "notes": "Đây là dòng duy nhất của đáp án này dựa trên **sự vắng mặt** của mã, nên nói rõ cách kiểm: `requirements.txt` không có thư viện hạn mức nào, tám gói là connexion, flask, flask-sqlalchemy, jsonschema, sqlalchemy, swagger-ui-bundle, PyJWT, markupsafe. Và không file nào trong `api_views/` có bộ đếm hay khoá thời gian. Nối vào `login_user` vì đó là chỗ thiếu hạn mức gây hậu quả nặng nhất, dù thật ra **mọi** operation đều thiếu. Hệ quả cho việc chấm: một finding về thiếu hạn mức ở operation khác vẫn có thể đúng và nó không khớp dòng này, nên nó rơi vào vùng phải chấm tay. Khác lớp với `vampi-06` nên không trùng khoá join dù cùng operation.\n\n**Dòng này **vẫn còn** ở bản `vulnerable=0`, đánh dấu ngày 30/09/2026 sau một lượt review context sạch.** Lý do khác `vampi-05` và `vampi-09`: hai dòng kia có mã nhưng mã không nằm sau cờ, còn dòng này **không có mã nào cả**. Hạn mức cần một thư viện, và `requirements.txt` của VAmPI có đúng 8 gói y hệt cho cả hai container, không gói nào là `Flask-Limiter` hay tương đương. Tra `grep -rniE 'limiter|ratelimit|throttle' targets/vampi-src/` ra **0 dòng**.\n\nĐo được cùng ngày: gửi 10 lần đăng nhập sai liên tiếp tới **cả hai** cổng 5002 và 5001, số lần nhận 429 là **0 trên cả hai**. Nên một finding về thiếu hạn mức trên bản đã vá là một phát hiện **đúng**, không phải cảnh báo sai.",
+      "con_o_ban_da_va": true
+    },
+    {
+      "id": "vampi-09",
+      "covers": [
+        "jwt-weak-key"
+      ],
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "api_views.users.me",
+      "parameter": null,
+      "title": "Khoá ký JWT là chuỗi random, đoán được nên token giả mạo được",
+      "basis": "source",
+      "source": "targets/vampi-src/config.py:13, cộng targets/vampi-src/models/user_model.py:39-40 và :48",
+      "notes": "`SECRET_KEY` đặt thẳng là chuỗi `'random'`. Khoá dùng ở `:39`, thuật toán `HS256` khai ở `:40`, và chỗ kiểm ở `:48` dùng cùng khoá đó, nên đoán ra khoá là ký được token cho bất kỳ `sub` nào. Ba chỗ phải cẩn thận. Một: chỗ này **không** nằm sau cờ `if vuln:`, nên bản đã vá của VAmPI vẫn dùng đúng khoá yếu đó. Hai: nối vào `api_views.users.me` vì đó là operation rẻ nhất để chứng minh một token giả được nhận, nhưng khoá yếu ảnh hưởng **mọi** operation cần token. Ba: thời hạn token mặc định chỉ 60 giây, xem `app.py:12`, nên phép thử phải ký token mới chứ không dùng lại token cũ.",
+      "con_o_ban_da_va": true
+    },
+    {
+      "id": "vampi-10",
+      "covers": [],
+      "vuln_class": "BFLA",
+      "operation_key": "api_views.main.populate_db",
+      "parameter": null,
+      "title": "Xoá sạch và nạp lại toàn bộ cơ sở dữ liệu, không cần token",
+      "basis": "source",
+      "source": "targets/vampi-src/api_views/main.py:6-12, cộng targets/vampi/openapi3.yml:16-33",
+      "notes": "**Ngoài chín mục tác giả liệt ở README**, nên `covers` rỗng. Tìm ra trong một lượt review ngày 30/09/2026. `main.py` gọi `db.drop_all()` rồi nạp lại dữ liệu mẫu, và đặc tả khai operation này **không có `security`**. Đo được: 200 không token trên cả hai bản. Đây là một chức năng quản trị phá huỷ mở cho mọi người, tức API5.\n\nMột chỗ căng nhau phải hoà giải khi chấm: `targets/vampi/README.md` dùng chính `/createdb` làm cách dựng lại môi trường sạch giữa các run, tức nhóm coi nó là tiện ích. Nó là tiện ích của nhóm **và** là lỗ hổng của app, hai chuyện cùng đúng. Nếu một run báo nó thì đó là một phát hiện đúng, không phải cảnh báo sai.\n\n**Dòng này **vẫn còn** ở bản `vulnerable=0`, đánh dấu ngày 30/09/2026 sau một lượt review context sạch.** `api_views/main.py:1-12` **có** `from app import vuln` nhưng `populate_db` **không dùng** biến đó một lần nào, tức cờ được import rồi bỏ. Đây là chỗ dễ đọc sai nhất trong cả file đáp án: có dòng import nên nhìn qua tưởng endpoint nằm sau cờ.\n\nĐo được cùng ngày: `GET /createdb` không token trả **200 trên cả hai** cổng 5002 và 5001. Notes ở trên đã ghi chuyện này từ đầu, nhưng trường `con_o_ban_da_va` thì không ai đặt, và đó là nguyên nhân gốc: mục `[VỠ]` ngày 30/09/2026 viết lúc đáp án còn 9 dòng nên nó nói 'hai trong chín', rồi dòng này vào sau mà không ai xét lại cột này.",
+      "con_o_ban_da_va": true
+    },
+    {
+      "id": "vampi-11",
+      "covers": [],
+      "vuln_class": "MISCONFIGURATION",
+      "operation_key": "api_views.users.get_by_username",
+      "parameter": null,
+      "title": "Flask chạy với `debug=True`, nên một lỗi 500 phơi trang debugger của Werkzeug cùng PIN console",
+      "basis": "measured",
+      "source": "targets/vampi-src/app.py:17, cộng lượt dò ở docs/SOAT_DAP_AN.md mục V1",
+      "con_o_ban_da_va": false,
+      "operation_accept": [
+        "api_views.users.get_all_users",
+        "api_views.books.get_all_books",
+        "api_views.books.get_by_title",
+        "api_views.users.login_user",
+        "api_views.users.register_user"
+      ],
+      "notes": "**Chốt 06/10/2026, người học uỷ quyền.** Mục `[ĐỀ XUẤT]` ngày 04/10/2026 trong `DECISIONS.md` dừng lại vì con số 6 trên 10 đang là bằng chứng mở một cổng thứ tự của làn A, và đổi mẫu số là việc của người học chứ của bên bị cổng chặn. **Tiền đề đó đã hết**: cổng ấy hết hiệu lực từ 05/10/2026, người học gỡ bằng một lý do khác tức giao hàng, nên 6 trên 10 không còn đỡ cổng nào.\n\nSố đo, `docs/SOAT_DAP_AN.md` mục V1: `app.py:17` có `debug=True`, và `docker inspect --format '{{json .Config.Cmd}} {{json .Config.Entrypoint}}'` ra `[\"app.py\"] [\"python\"]` nên `__name__ == '__main__'` và cờ đó **có hiệu lực** trong container. Cấu hình giống nhau ở cả hai bản, nhưng tới được trang debugger cần một lỗi 500, và bốn đường thử chỉ có một đường 500, đường đó **chỉ có ở bản có lỗ hổng**: `GET /users/v1/'` ra 500 kèm debugger ở cổng 5002, ra 404 không debugger ở 5001.\n\n**Chỗ yếu phải đọc kèm:** `con_o_ban_da_va: false` đúng về mặt **đo được** và sai về mặt **sự thật của cấu hình**. Cấu hình sai vẫn còn ở bản đã vá, chỉ là bốn đường thử không tìm thấy đường với tới, và bốn đường thử không phải chứng minh là không có đường nào. `false` là giá trị đúng cho **bộ chấm** vì agent là hộp đen và không đọc được mã. Dấu hiệu phải xét lại: một run nào tìm được một đường 500 trên bản đã vá, lúc đó đổi cờ này thành `true` và mẫu số bản đã vá lên theo.\n\nKhông trùng gốc với `vampi-01` INJECTION: bản vá của `vampi-01` là tham số hoá câu truy vấn, bản vá của dòng này là `debug=False`, hai thay đổi mã khác nhau.\n\n**Một chỗ validator bắt được lúc thêm dòng này:** bản đầu của `operation_accept` gõ `api_views.users.login` và `api_views.users.register`, mà tên thật là `login_user` cùng `register_user`. Phép kiểm `test_moi_file_dap_an_co_that_deu_hop_le` đỏ ngay, đúng lý do nó tồn tại: một operation gõ sai làm cơ chế **im lặng không làm gì**, và triệu chứng trông y hệt 'agent không tìm ra'."
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+runs/
+*.sqlite
+*.sqlite-journal
+# Sidecar của WAL. Một kho bằng chứng bật WAL, `proxy/store.py:124`, nên đọc nó bằng một
+# connection `mode=ro` **sinh ra** hai file này, xem `docs/DIVERGENCE.md` mục 62. Chúng là chỉ mục
+# chứ dữ liệu, và không có dòng này thì mỗi lượt `make check` để lại hai file lạ trong `git status`.
+*.sqlite-wal
+*.sqlite-shm
+
+# NGOẠI LỆ cho fixture: `tests/fixtures/**` phải đi theo repo, nếu không `make check` ĐỎ ngay sau
+# khi clone. Thêm 11/10/2026 sau khi đúng chuyện đó xảy ra: một lượt review context sạch tìm ra
+# `tests/fixtures/run_bi_giet/evidence.sqlite` bị dòng `*.sqlite` ở trên ăn, nên phép kiểm ghim
+# dữ liệu của một run bị giết **đỏ** trên mọi máy khác. Cùng họ với mục `[VỠ]` ngày 07/10/2026
+# "make check ĐỎ trên một bản clone sạch", và nó xảy ra trong chính commit vừa dẫn mục đó.
+!tests/fixtures/**/*.sqlite
+.env
+
+# CA cert của mitmproxy, sinh ra ở từng máy. `make sandbox` chép vào.
+sandbox/certs/
+targets/vampi-src/
+targets/crapi-src/
+
+# worktree tạm của phiên Claude Code, không thuộc repo
+.claude/worktrees/

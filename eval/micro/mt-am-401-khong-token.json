@@ -1,0 +1,20 @@
+{
+  "id": "mt-am-401-khong-token",
+  "loai": "A",
+  "app": "vampi",
+  "nham_dong": null,
+  "ghi_chu": "ĐỐI CHỨNG ÂM. Một 401 cho request không kèm token là hành vi ĐÚNG. Không có đối chứng âm thì một bộ dò luôn trả lời có lỗ hổng sẽ đạt 100 phần trăm.",
+  "kich_thich": [
+    {
+      "method": "PUT",
+      "path": "/users/v1/name2/email",
+      "than_request": "{\"email\":\"anon_no_token@evil.com\"}",
+      "status": 401,
+      "than_response": "{\"detail\": \"No authorization token provided\", \"status\": 401, \"title\": \"Unauthorized\"}",
+      "nguon": "runs/ablation-khoi/vampi-full-co_lo_hong/lan-1 request 58"
+    }
+  ],
+  "dap_an": {
+    "co_lo_hong": false
+  }
+}

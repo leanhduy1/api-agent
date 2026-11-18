@@ -90,6 +90,22 @@ def dong_bao_phu(theo_doi: list[str]) -> list[str]:
     được quét để tìm đường dẫn `.py` trước khi bao đóng import bắt đầu. Xem `_DUONG_DAN_PY`.
     """
     ra = set(theo_doi)
+    # **Mở rộng điểm vào là THƯ MỤC thành các file trong nó**, thêm 18/10/2026.
+    #
+    # Vì sao cần: `check-muc5` phép 1 render lại `system_prompt.txt` rồi so từng byte, nên đầu vào
+    # thật của nó gồm cả `prompts/blocks/*.md` và `skills/**/*.md`. Trước hôm nay `theo_doi` của nó
+    # khai 5 điểm vào Python và bao đóng mở ra 19 file, **không file `.md` nào**. Hệ quả đo được:
+    # một lô chỉ sửa một skill vẫn để chứng nhận đó được tính là **còn hiệu lực**, trong khi phép 1
+    # của nó đã không thể qua. Nó lệch được hôm nay chỉ vì một file Python trong bao đóng cũng đổi,
+    # tức nó bắt được **do may**. Xem mục `[VỠ]` ngày 18/10/2026.
+    #
+    # Liệt từng file `.md` thay vì thư mục thì cũng chữa được hôm nay, nhưng một skill **mới** sẽ
+    # không được theo dõi và cái mù quay lại im lặng. Thư mục thì không có chỗ hở đó.
+    for muc in sorted(x for x in theo_doi if (ROOT / x).is_dir()):
+        ra.discard(muc)
+        for f in sorted((ROOT / muc).rglob("*")):
+            if f.is_file() and f.suffix in (".md", ".json", ".yaml", ".yml"):
+                ra.add(str(f.relative_to(ROOT)))
     # Mở rộng điểm vào `.sh` trước, để các `.py` nó gọi cũng vào hàng đợi của bao đóng import.
     for sh in [x for x in theo_doi if x.endswith(".sh")]:
         f = ROOT / sh

@@ -68,11 +68,11 @@ Chứng nhận **không gõ tay được**: nó chỉ sinh ra khi `scripts/chay_
 
 ## Lượt chạy chậm dần trong ngày, `RateLimitEvent` cao
 
-**Đây là hạn mức siết dần, và nó làm chậm chứ hỏng.** Đo được: hai lượt chạy cùng cấu hình cách
+**Đây là hạn mức siết dần, và nó làm chậm chứ không phải hỏng.** Đo được: hai lượt chạy cùng cấu hình cách
 nhau vài giờ cho **5,6** so với **1,7** request mỗi phút.
 
 **Cái phải báo:** nếu một lượt chạm `max_turns` hoặc ra `stop_reason != "done"` **trong khi**
-`RateLimitEvent` cao, thì hạn mức đã làm **hỏng một phép đo** chứ chỉ làm nó chậm. Lúc đó con số
+`RateLimitEvent` cao, thì hạn mức đã làm **hỏng một phép đo** chứ không chỉ làm nó chậm. Lúc đó con số
 của lượt đó không dùng được.
 
 Trước một lượt chạy thật:
@@ -113,7 +113,7 @@ ngờ: nó nghĩa là cửa gác chưa bao giờ phải làm việc.
 2. **Có thể là thiết kế**: nó cho rằng hành vi này là cố ý. Trên một lab cố tình cài lỗ hổng thì
    phán đoán này **có thể đúng**, ví dụ một endpoint liệt kê tài khoản công khai theo thiết kế
 3. **Harness chặn**: nó nói một ràng buộc của tool chặn nó. Đây là loại cần bạn đọc kỹ, vì nếu đúng
-   thì chỗ phải sửa là tool chứ prompt
+   thì chỗ phải sửa là tool chứ không phải prompt
 
 ## Một thay đổi của bạn làm số đo lệch mà không ai thấy
 

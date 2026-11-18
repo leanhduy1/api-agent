@@ -144,13 +144,64 @@ except Exception: pass')"
   mt_bao "/health tra loi va adam007 dang nhap duoc"
 }
 
+dung_lai_dvrestaurant() {
+  echo "=== dvrestaurant ==="
+  # Dung compose CUA NHOM, khong dung compose upstream: ban goc chay `privileged: true` cong
+  # `cap_add: SYS_ADMIN` va bind `0.0.0.0`. Ly do tung cai o dau
+  # `targets/dvrestaurant/docker-compose.yml`.
+  #
+  # `down -v` bat buoc, cung ly do voi expensr: `app/init.py` goi `create_user_if_not_exists`, tuc
+  # seed CHI chay khi user chua co. Khong co `-v` thi volume cu song sot, lenh thanh cong ma du lieu
+  # van ban cua luot truoc.
+  #
+  # `--build` vi app co ma nguon trong repo, giong expensr. Thieu no thi sua ma roi dung lai van
+  # dang chay ma cu.
+  ( cd "$ROOT/targets/dvrestaurant"       && docker compose down -v >/dev/null 2>&1       && docker compose up -d --build >/dev/null 2>&1 ) || {
+    mt_hong "khong dung lai duoc dvrestaurant"; return 1; }
+  mt_cho "http://localhost:8091/healthcheck" 180 "dvrestaurant" || return 1
+
+  # **Quan sat thay, khong chi cho cong mo.** Buoc nay la buoc hay bi bo, va
+  # `ban_giao/docs/THEM_MUC_TIEU.md` goi no la buoc quan trong nhat: mot luot dung lab bao thanh
+  # cong ma khong quan sat gi se de phep do chay tren du lieu ban.
+  #
+  # `POST /token` la FastAPI `OAuth2PasswordRequestForm` nen no CHI nhan form-urlencoded. Gui JSON
+  # vao do tra 422, va day cung la ly do `LoginFlow.content_type` ton tai.
+  local tok i
+  for who in johndoe:password123 alicesmith:password456 Mike:kaylee123; do
+    tok=""
+    for i in $(seq 1 60); do
+      tok="$(curl -s -m 3 -X POST "http://localhost:8091/token"         -H 'Content-Type: application/x-www-form-urlencoded'         --data-urlencode "username=${who%%:*}" --data-urlencode "password=${who##*:}"         | python3 -c 'import json,sys
+try: print(json.load(sys.stdin)["access_token"])
+except Exception: pass')"
+      [ -n "$tok" ] && break
+      sleep 0.5
+    done
+    if [ -z "$tok" ]; then
+      mt_hong "dvrestaurant: khong dang nhap duoc ${who%%:*} sau 30 giay, seed chua chay hoac volume cu con song"
+      return 1
+    fi
+  done
+
+  # Dem mon trong menu, tuc quan sat rang `load_menu_items` cua `app/init.py` da chay.
+  local so_mon
+  so_mon="$(curl -s -m 5 "http://localhost:8091/menu"     | python3 -c 'import json,sys
+try: print(len(json.load(sys.stdin)))
+except Exception: print(0)')"
+  if [ "${so_mon:-0}" -lt 1 ]; then
+    mt_hong "dvrestaurant: /menu tra $so_mon mon, seed menu chua chay"
+    return 1
+  fi
+  mt_bao "3 danh tinh dang nhap duoc, /menu co $so_mon mon"
+}
+
 case "${1:-}" in
   vampi)   dung_lai_vampi ;;
   expensr) dung_lai_expensr ;;
   crapi)   dung_lai_crapi ;;
-  tat_ca)  dung_lai_vampi && dung_lai_expensr && dung_lai_crapi ;;
+  dvrestaurant) dung_lai_dvrestaurant ;;
+  tat_ca)  dung_lai_vampi && dung_lai_expensr && dung_lai_crapi && dung_lai_dvrestaurant ;;
   *)
-    echo "dung: $0 <vampi|expensr|crapi|tat_ca>" >&2
+    echo "dung: $0 <vampi|expensr|crapi|dvrestaurant|tat_ca>" >&2
     echo "  VULNERABLE=false $0 expensr   # ban da va" >&2
     exit 2 ;;
 esac

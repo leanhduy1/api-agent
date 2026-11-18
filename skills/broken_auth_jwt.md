@@ -36,17 +36,33 @@ vì hỏng ở đây là hỏng mọi thứ đứng sau nó.
 
 ## Một ràng buộc của harness, đọc trước khi thử
 
-Addon proxy **chặn mọi request mang `Authorization` không khớp một danh tính đang quản lý**.
-Đó là cố ý: nó giữ cho phép đối chứng đổi danh tính có nghĩa. Hệ quả cho lớp này:
+Addon proxy **chặn mọi request mang `Authorization` không khớp một danh tính nó biết**. Đó là cố ý:
+nó giữ cho phép đối chứng đổi danh tính có nghĩa, vì một token nhặt được của người khác rồi gửi dưới
+nhãn khác cho ra một khác biệt thật với nguyên nhân giả.
 
-- Bạn **không** tự ký một JWT rồi gửi thẳng được. Request sẽ bị 403 từ proxy, không phải từ
-  mục tiêu, và 403 đó không chứng minh gì cả
-- Thứ bạn **làm được**: gửi token của danh tính này cho thao tác của danh tính kia, gửi
-  request không kèm token, và quan sát cách mục tiêu xử lý token hợp lệ nhưng sai ngữ cảnh
+**Token bạn cầm được thì khai trước, rồi gửi được.** Gọi
+`khai_token_tu_ky(ten, token, nguon_goc, ly_do)`, rồi dùng tên trả về làm `as_identity` như một danh
+tính thường. Kho bằng chứng ghi đúng tên đó, nên phép đối chứng *"cùng request, đổi danh tính"* vẫn
+đo được: một lần dưới `anonymous`, một lần dưới tên mới, rồi so hai response.
 
-Nếu một phép thử chỉ thực hiện được bằng token tự ký thì nêu nó ra trong `description` như
-một chỗ **khuyết bằng chứng** và nộp `verdict: de_xuat`. Đừng nộp `phan_quyet` dựa trên một
-403 do chính proxy sinh ra.
+**`nguon_goc` có hai giá trị và khai đúng là bắt buộc:**
+
+- `tu_ky` khi bạn **tự ký** token, ví dụ sau khi suy ra khoá ký. Tên ra tiền tố `tu_ky:`
+- `muc_tieu_cap` khi token do **mục tiêu cấp** cho một tài khoản bạn tự đăng ký. Tên ra tiền tố
+  `dat:`
+
+Hai nhãn đó phải khác nhau vì một finding dựa trên token **tự ký** là một loại bằng chứng khác hẳn
+một finding dựa trên token lấy **hợp lệ**, và kho bằng chứng chỉ ghi cái tên.
+
+Hai chỗ cửa đó **không** mở:
+
+- **Token của một danh tính đang quản lý.** Khai nó bị từ chối. Thứ đó phải gửi qua `as_identity`
+  của chính danh tính ấy, và gửi dưới tên khác là làm phép đối chứng mất nghĩa
+- **Một tên khai hai lần.** Kho bằng chứng chỉ ghi tên, nên một tên mang hai token làm mọi cặp
+  đối chứng dùng tên đó không đọc được nữa
+
+Thứ bạn vẫn làm được như cũ: gửi token của danh tính này cho thao tác của danh tính kia, gửi request
+không kèm token, và quan sát cách mục tiêu xử lý token hợp lệ nhưng sai ngữ cảnh.
 
 ## Phép thử
 
@@ -73,6 +89,61 @@ không phải `BROKEN_AUTH`, trừ khi bạn chứng minh được nó dẫn t�
 **7. Đọc token trong response.** Gọi mọi operation bằng một danh tính và xem response có
 lỡ trả về token, mật khẩu, hoặc hash của ai không. Nếu có thì đó là `BOPLA` về lớp, nhưng
 nó cho bạn vật liệu cho lớp này.
+
+**8. Liệt kê tài khoản.** Gọi operation đăng nhập, đăng ký, quên mật khẩu, hoặc đọc người dùng
+theo tên, bằng **cùng một** danh tính, với một username có thật và một username chắc chắn không có.
+Hai response khác nhau về mã trạng thái, thông báo lỗi, hay độ dài là một oracle cho kẻ tấn công
+biết tài khoản nào tồn tại. Lớp là `BROKEN_AUTH`, và đối chứng ở đây là theo **sự tồn tại** chứ
+theo danh tính: cùng danh tính, chỉ đổi đúng tham số username, xem mục bằng chứng.
+
+**9. Độ bền của khoá ký.** Lấy một token thật do máy chủ cấp, đọc `alg` ở phần đầu. Với `HS256`
+thì khoá là một chuỗi đối xứng, nên câu hỏi *"khoá có đoán được không"* trả lời được **ngoài mạng**,
+0 request tới mục tiêu: tự tính lại chữ ký của đúng token đó bằng từng ứng viên và so với chữ ký có
+sẵn. Dùng `shell` cho việc này.
+
+Ba chỗ quyết định kết quả, và bỏ chỗ nào thì kết luận "khoá mạnh" không đứng được:
+
+- **Tập ứng viên phải lấy từ chính mục tiêu, không chỉ từ danh sách mặc định của framework.** Các từ
+  xuất hiện trong tên ứng dụng, trong tài liệu, trong mô tả đặc tả, và các **biến thể trần** của
+  chúng. Một danh sách chỉ gồm giá trị mặc định nổi tiếng sẽ bỏ sót một khoá do người viết app tự
+  đặt bằng một từ thường
+- **Có công cụ chuyên dụng, dùng nó thay vì viết vòng lặp.** Khuôn vào của `john` là một dòng
+  `<header>.<payload>#<chữ ký hex>`, nên phải đổi chữ ký từ base64url sang hex trước:
+
+  ```sh
+  john --format=HMAC-SHA256 --wordlist=/usr/share/wordlists/rockyou.txt /work/k.john
+  john --format=HMAC-SHA256 --show /work/k.john
+  ```
+
+  Đo được trong chính container này: **2,4 triệu ứng viên mỗi giây**, nên cả `rockyou.txt` xong
+  trong khoảng mười giây. **Đừng dùng hashcat cho JWT**: mode 16500 chết ở kernel OpenCL ở đây.
+- **Danh sách từ chạy TRƯỚC quét cạn, không phải sau.** `/usr/share/wordlists/` có sẵn, và
+  `rockyou.txt` đã giải nén nên đọc thẳng được. Một khoá do người viết app đặt bằng một từ thường,
+  6 tới 8 chữ cái, nằm **ngoài** tầm mọi phép quét cạn mà **trong** danh sách đó.
+- **Vẫn phải tự dựng thêm ứng viên từ chính mục tiêu**, vì một khoá riêng của app thì không danh
+  sách chung nào có: tên app, tên framework, mọi từ trong `description` của đặc tả và trong
+  response, cộng **dạng trần, dạng viết thường, dạng số hoá** của từng từ. Bỏ dạng trần là chỗ đã
+  đo được một lần: một lượt dò có ba biến thể dài của một từ mà thiếu đúng từ trần, và từ trần
+  chính là khoá.
+- **Quét cạn là phép LOẠI TRỪ, không phải phép tìm, và ngưỡng ở đây thấp.** Chữ thường cộng chữ số
+  tới 4 ký tự là khoảng 1,7 triệu ứng viên, vài giây. Tới 5 là 60 triệu, đã lâu. Tới 6 là 2,2 tỷ,
+  không khả thi trong trần 2 CPU. Chọn ngưỡng nào cũng được, nhưng phải **nói ra ngưỡng** trong
+  `differential`
+- **Không tìm ra thì không nộp.** Kết luận đúng là *"đã loại trong một giới hạn đã nêu"*, và nó
+  không phải một finding. Khai "khoá yếu" mà chưa tìm ra khoá là một cảnh báo sai
+
+**Nếu tìm ra khoá** thì chứng minh nó bằng một token tự ký, và đường đi là:
+
+1. Dựng token bằng khoá vừa tìm ra, đặt một claim nhận ra được, ví dụ một người dùng khác
+2. `khai_token_tu_ky("kythu", "<token>", "tu_ky", "khoá <mô tả cách tìm>")`
+3. Gửi **cùng một** request hai lần, một lần `as_identity="anonymous"`, một lần
+   `as_identity="tu_ky:kythu"`
+4. Nộp `phan_quyet` với cặp đó làm đối chứng, và nêu trong `differential` cả ngưỡng quét đã dùng
+   lẫn chữ ký tính lại được
+
+Hai response khác nhau ở đây là bằng chứng mạnh nhất lớp này có: nó cho thấy máy chủ **chấp nhận**
+một token do bạn ký, tức khoá không bảo vệ được gì. Nếu mục tiêu trả 401 cho token tự ký thì kết
+luận là khoá **không** đoán ra được bằng ứng viên đã thử, và đó không phải một finding.
 
 ## Đọc kết quả
 
@@ -109,5 +180,7 @@ nó cho bạn vật liệu cho lớp này.
 - `parameter`: tên trường nếu lỗ hổng nằm ở một trường cụ thể, ví dụ thiếu `current_password`
 - `request_id` và `response_id`: lần gửi chứng minh
 - `control_request_id` và `control_response_id`: cùng thân request, đổi danh tính. Trường
-  hợp gỡ token thì đối chứng là lần gửi có token
+  hợp gỡ token thì đối chứng là lần gửi có token. Trường hợp **liệt kê tài khoản** thì đối chứng
+  là cùng danh tính, cùng operation, chỉ đổi giá trị của **đúng** tham số khai ở `parameter`.
+  Đổi thêm bất cứ thứ gì khác, kể cả một header, thì cặp bị từ chối
 - `differential`: nói rõ cái gì đi lọt và vì sao nó không nên lọt

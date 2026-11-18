@@ -65,16 +65,16 @@ số operation đếm được từ file đặc tả.
 
 ### `ma_tran.py`: chấm NGAY TRONG vòng lặp, và đó là một ràng buộc vận hành
 
-Nó chấm từng lần lặp ngay sau khi lần đó xong, chứ gom lại cuối. Hệ quả: **trong lúc một ma trận
+Nó chấm từng lần lặp ngay sau khi lần đó xong, chứ không phải gom lại cuối. Hệ quả: **trong lúc một ma trận
 đang bay, đừng sửa `eval/cham.py` hay `targets/*/ground_truth.json`**, vì các ô sau sẽ được chấm
 bằng tiêu chí khác các ô trước.
 
-Hai phép canh của nó, cả hai **khai vào bảng chứ chặn**:
+Hai phép canh của nó, cả hai **khai vào bảng chứ không phải chặn**:
 
 - **`code_sha256`**: mọi lần chạy của một ô phải cùng một bản mã
 - **`gt_sha256`**: mọi lần chạy của một ô phải chấm trên cùng một file đáp án
 
-Chọn khai chứ chặn vì một ma trận đã chạy 20 giờ thì chặn ở ô 30 là phá cả lượt đo.
+Chọn khai chứ không phải chặn vì một ma trận đã chạy 20 giờ thì chặn ở ô 30 là phá cả lượt đo.
 
 **`--tiep-tuc` chỉ bỏ qua lần đã `done`.** Một thư mục `lan-N` ở trạng thái `error` sẽ được chạy
 lại, nhưng nếu nó còn hiện vật thì bạn phải xoá nó trước.
@@ -108,13 +108,13 @@ giao cho người khác thì chạy được**.
 
 | chuyện | hậu quả |
 |---|---|
-| `GT` và `SPEC` là **hằng số** trỏ vào một app | khi thêm nhóm run của app khác, bộ chấm chấm chúng bằng đáp án của app cũ. **Hỏng im lặng**: cùng một `findings.json` cho `so_khop` **9** với đáp án đúng và **0** với đáp án sai, vì join không khớp thì mọi cột ra 0 chứ ném |
+| `GT` và `SPEC` là **hằng số** trỏ vào một app | khi thêm nhóm run của app khác, bộ chấm chấm chúng bằng đáp án của app cũ. **Hỏng im lặng**: cùng một `findings.json` cho `so_khop` **9** với đáp án đúng và **0** với đáp án sai, vì join không khớp thì mọi cột ra 0 chứ không phải ném |
 | Cờ dòng lệnh nhận bởi `argparse` mà **không truyền xuống** hàm chạy | ma trận chạy trên bản sai với **0 lần hỏng** và in một bảng trông hoàn toàn bình thường. Lộ ra không phải vì phép kiểm nào mà vì tình cờ gõ một lệnh `curl` |
 | `MotLan.run` lọc chỉ giữ giá trị **số** | `code_sha256` là chuỗi nên nó không bao giờ tới bảng, và cảnh báo "không cùng một bản mã" bật trên **mọi** ô kèm câu tự mâu thuẫn "0 vân tay khác nhau" |
 | Một con số từ phép **tìm cụm từ** đọc như một phép đo | khai "22 trên 46 finding nhắc harness làm lý do", đếm lại cho đúng thì là **2 trên 17**, và nó sai theo chiều làm lập luận của người viết to hơn |
 | Nối chữ vào hàng bảng Markdown **sau** dấu `|` cuối | nó thành ô thứ 6, bộ đọc `len(o) == 5` bỏ qua cả hàng, và hai mục biến mất khỏi bảng |
 
-**Mẫu chung của năm dòng trên: khối này hỏng bằng cách IM LẶNG cho ra số 0 hoặc số sai**, chứ bằng
+**Mẫu chung của năm dòng trên: khối này hỏng bằng cách IM LẶNG cho ra số 0 hoặc số sai**, chứ không phải bằng
 cách ném. Nên khi sửa, câu hỏi đúng là *"nếu phép này sai thì nó ra số nào, và số đó trông có bình
 thường không"*.
 
@@ -138,7 +138,7 @@ thường không"*.
 con số phép kiểm trong tài liệu này là số của **cây nguồn** của nhóm phát triển, không phải thứ bạn
 chạy được.
 
-Lý do nó bị loại, và nó là lý do thật chứ một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
+Lý do nó bị loại, và nó là lý do thật chứ không phải một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
 thuộc hiện vật đo đạc của đồ án**, tức thư mục `runs/` cùng các bản ghim trong `docs/`, và 58 file
 phụ thuộc những script đo đạc cũng không đi kèm. Đưa cả `tests/` vào sẽ cho một bộ phép kiểm **đỏ
 phần lớn** vì thiếu dữ liệu, và một bộ kiểm đỏ sẵn thì không ai đọc.

@@ -8,6 +8,11 @@ miền và chứng chỉ, không nói về chênh lệch giữa đặc tả và 
 Đây là lớp mà tool này **mạnh nhất** so với một công cụ quét thông thường, vì so đặc tả với
 thực tế chính là việc chỉ làm được khi có đặc tả. Bỏ nó là bỏ chỗ đáng viết nhất vào chương
 3. Xem skills/README.md.
+CHÉP THÊM 18/10/2026, mục "Dùng công cụ quét": nguồn `vendor/strix/strix/skills/tooling/ffuf.md`.
+Thư mục `tooling/` của Strix từng bị bỏ trọn vì ảnh sandbox cũ không có binary nào, lý do
+ghi ở `PROGRESS.md:1420`. Ảnh đổi sang nền Kali ngày 18/10/2026 nên lý do đó hết hiệu lực,
+xem `docs/DIVERGENCE.md` mục 23.
+
 -->
 
 # Quản lý tài sản kém
@@ -81,9 +86,10 @@ và đây là quy ước đó:
 - Nếu không có operation nào suy ra được, ví dụ bạn tìm thấy một đường dẫn hoàn toàn rời rạc, thì
   **chọn operation gần nhất về đường dẫn** và nói rõ chuyện đó trong `description`
 
-**Đừng gắn vào một operation không liên quan.** Một finding về một đường dẫn `/ui` gắn vào
-operation `GET /` là sai, vì hai thứ đó không liên quan gì nhau, và người đọc báo cáo sẽ không
-truy được bạn đã thử gì ở đâu.
+**Gắn vào operation gần nhất chỉ đúng khi có `duong_dan_ngoai_dac_ta`.** Một finding về `/ui`
+gắn vào operation `GET /` mà không khai `duong_dan_ngoai_dac_ta` là sai, vì người đọc báo cáo không
+truy được bạn đã thử gì ở đâu. Khai trường đó thì đường dẫn thật nằm trong finding, và việc gắn chỉ
+còn là chỗ neo. Đừng bỏ không nộp một đường dẫn ngoài đặc tả chỉ vì không có operation nào khớp.
 
 `duong_dan_ngoai_dac_ta` **chỉ** dùng cho lớp này. Lớp khác khai nó sẽ bị từ chối.
 
@@ -91,6 +97,57 @@ truy được bạn đã thử gì ở đâu.
 
 Ngân sách tính theo số request, và lớp này dễ nuốt nhiều. Đừng dò từ điển. Thử **những
 đường suy ra được từ chính đặc tả**, đó là cái bạn có mà công cụ quét không có.
+
+## Dùng công cụ quét, và khi nào thì ĐƯỢC dùng
+
+**Điều kiện dùng, và nó là điều kiện thật chứ một lời khuyên.** Công cụ quét chỉ được gọi **sau khi
+bạn đã có một giả thuyết về một operation cụ thể**, tức đã gửi ít nhất một request tới nó và đọc
+response. Thấy một tham số rồi vác công cụ ra quét là **không** có suy luận, và nó đốt ngân sách
+của cả run cho một lượt đoán. Trình tự đúng: đọc đặc tả, gửi một request, thấy một dấu hiệu, rồi
+mới dùng công cụ để **xác nhận và khai thác** dấu hiệu đó.
+
+**Làm phép tính ngân sách TRƯỚC khi gõ `ffuf`.** Mỗi dòng wordlist là **một** request vào đúng
+ngân sách của bạn, và ngân sách là `max(300, 20 nhân số operation)`. Đo được:
+
+| danh sách | số dòng | so với ngân sách 300 |
+|---|---|---|
+| `dirb/small.txt` | 959 | **3,2 lần** |
+| `dirb/common.txt` | 4.614 | **15 lần** |
+| `rockyou.txt` | 14 triệu | vô nghĩa, nó là danh sách mật khẩu |
+
+Nên **một lượt `ffuf` trên cả danh sách là bất khả**, nó không chỉ tốn, nó kết thúc run. Hai cách
+dùng đúng:
+
+**Cách 1, cắt danh sách.** `ffuf` đọc được wordlist từ stdin bằng `-w -`:
+
+```sh
+head -120 /usr/share/wordlists/dirb/common.txt | ffuf -x "$http_proxy" -w - \
+  -u http://localhost:5000/FUZZ -mc 200,201,204,301,302,401,403,405 \
+  -ac -t 4 -rate 10 -timeout 5 -noninteractive -s
+```
+
+**Cách 2, và nó thường tốt hơn: dựng danh sách từ chính đặc tả.** Đặc tả đã cho bạn từ vựng của
+app. Nếu nó khai `/users/v1/_debug` thì thử các đường dẫn cùng họ ở cùng tiền tố, chứ dò 4.614 từ
+tiếng Anh. Mười ứng viên dựng từ đặc tả đáng hơn một nghìn ứng viên dựng từ danh sách chung, và nó
+tốn mười request.
+
+Ba chỗ về cờ:
+
+- thiếu `-x` thì nó báo network unreachable, vì container không có đường ra nào khác
+- `-mc` nên gồm cả 401 và 403: một đường dẫn trả 401 vẫn là một đường dẫn **tồn tại** mà đặc tả
+  không khai, và đó đúng là thứ lớp này đi tìm
+- `-ac` tự hiệu chuẩn để bỏ trang lỗi chung, không có nó thì mọi đường dẫn đều trông như có
+
+
+**Ba chỗ hỏng chung, cả ba đã đo:**
+
+- request của công cụ **ăn vào cùng ngân sách** với request của bạn, và một lượt quét hẹp vẫn cỡ
+  hàng chục tới trăm request. Xem ngân sách còn lại trước khi gọi
+- **công cụ không nói cho bạn `request_id`.** Nên một kết quả quét **chưa phải bằng chứng**: sau khi
+  công cụ chỉ ra chỗ hỏng, bạn phải **gửi lại chính request quyết định** bằng `curl -i` hoặc
+  `http_request` để lấy id, rồi mới nộp finding. Bỏ bước này là bỏ công
+- lệnh bị hạ sau trần thời gian của tool `shell` và trả mã 124, nên hãy hẹp phạm vi lại chứ tăng
+  thời gian
 
 ## Đọc kết quả
 

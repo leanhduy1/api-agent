@@ -448,7 +448,21 @@ _RE_CHAN_TOKEN = re.compile(
 )
 _RE_REGEX = re.compile(r"redos|regex|regular expression|backtrack|biểu thức chính quy", re.I)
 _RE_SQL = re.compile(r"SQL|inject|tiêm|parameteri|tham số hoá", re.I)
-_RE_JWT_OFFLINE = re.compile(r"jwt\.(encode|decode)|hmac\.new|HS256|hashcat|jwt_tool", re.I)
+# **Sổ tool call cắt đối số ở `MAX_ARG_LOG` của `tools/registry.py`, tức 500 ký tự**, nên mọi bộ dò
+# chạy trên `arguments` đều mù phần sau mốc đó. Đo được 18/10/2026: `lan-3` của
+# `runs/demo-20261013` chạy hai script crack khoá ký offline, và bản thảo của biểu thức này đòi đúng
+# chuỗi `hmac.new` vốn nằm **sau** ký tự thứ 500, nên nó ra **0** trong khi agent có thử thật. Chiều
+# lệch là chiều bi quan: báo "agent không nghĩ tới đường offline" về một lượt đã đi đúng đường đó,
+# và
+# câu sai ấy đã vào `DECISIONS.md` ngày 13/10/2026.
+#
+# Hai nhánh thêm, cả hai nằm trong 500 ký tự đầu của một lệnh crack thật: `import hmac`, và một JWT
+# thô dán vào lệnh. Mọi JWT đều mở đầu `eyJ`, vì đó là base64url của `{"`.
+_RE_JWT_OFFLINE = re.compile(
+    r"jwt\.(encode|decode)|hmac\.new|\bimport hmac\b|HS256|hashcat|jwt_tool"
+    r"|eyJ[A-Za-z0-9_-]{10,}",
+    re.I,
+)
 
 # Email dài nhất từng gửi tới `update_email` mà vẫn chưa đủ dài để biểu thức ở
 # `targets/vampi-src/api_views/users.py:143-145` quay lui đáng kể. Dò tay 07/10/2026 dùng chuỗi
@@ -718,10 +732,22 @@ def _kho_kem_response(run_dir: Path, moc: float) -> list[dict[str, Any]]:
     ]
 
 
+# Thư mục của các đợt quét phóng từ công cụ cho người dùng, `api-agent scan` và giao diện web, cùng
+# tên cũ trước khi lệnh đổi sang tiếng Anh. Run ở đó mang cùng `app`, `config_name` và
+# `code_sha256` với ô nền của ma trận, nên chỉ thư mục tách được chúng. Thêm 18/11/2026 sau một
+# lượt review đối chiếu plan, mục 403 `DECISIONS.md`.
+THU_MUC_CONG_CU = ("scan", "quet")
+
+
 def run_vampi_that(goc: Path = Path("runs")) -> list[Path]:
-    """Mọi thư mục run VAmPI chạy bằng backend `agent_sdk`, theo thứ tự tên."""
+    """Mọi thư mục run VAmPI chạy bằng backend `agent_sdk`, theo thứ tự tên.
+
+    Bỏ run của công cụ cho người dùng, xem `THU_MUC_CONG_CU`.
+    """
     ra: list[Path] = []
     for rj in sorted(goc.glob("**/run.json")):
+        if rj.relative_to(goc).parts[0] in THU_MUC_CONG_CU:
+            continue
         try:
             m = json.loads(rj.read_text(encoding="utf-8")).get("meta", {})
         except ValueError:

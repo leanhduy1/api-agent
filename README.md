@@ -10,7 +10,7 @@ Model không đặt được nhãn đó.
 
 > **Đọc trước nếu bạn đến từ ngoài nhóm.** Đây là bản phát hành của một **đồ án tốt nghiệp**, không
 > phải một sản phẩm. Nó dựng để chạy trên **lab do chính bạn vận hành**, và ràng buộc đó được cưỡng
-> chế bằng code chứ bằng lời dặn, xem mục "Phạm vi" ngay dưới. Đừng trỏ nó vào hệ thống của người
+> chế bằng code chứ không phải bằng lời dặn, xem mục "Phạm vi" ngay dưới. Đừng trỏ nó vào hệ thống của người
 > khác.
 >
 > Ba thứ bản phát hành **không** kèm, và tài liệu nào dẫn tới chúng thì nói rõ ngay tại chỗ: thư
@@ -24,10 +24,11 @@ Model không đặt được nhãn đó.
 
 ## Tài liệu
 
-`README.md` này đủ để **chạy** tool. Năm tài liệu trong `docs/` dành cho việc đi xa hơn:
+`README.md` này đủ để **cài** và **chạy** tool. Các tài liệu trong `docs/` dành cho việc đi xa hơn:
 
 | đọc khi | tài liệu |
 |---|---|
+| bạn muốn **quét một API và nhận báo cáo** | **`docs/HUONG_DAN_SU_DUNG.md`**. Giao diện web từng bước, dòng lệnh, đọc báo cáo, sự cố thường gặp |
 | bạn có `findings.json` và cần biết tin cái nào | **`docs/DOC_KET_QUA.md`**. Hai mức phán quyết, **bảy mức căn cứ**, ba tầng thước, cách tra ngược một id bằng chứng |
 | một thứ hỏng và triệu chứng dẫn bạn đi sai đường | **`docs/XU_LY_SU_CO.md`**. Mỗi mục là một bẫy đã sập thật, kèm triệu chứng gây hiểu nhầm của nó |
 | bạn sắp **sửa** tool | **`docs/KIEN_TRUC.md`**. Mười gói, đường đi của một request và của một finding, ba chốt thiết kế không được làm vỡ |
@@ -44,7 +45,7 @@ mang hai mức bằng chứng rất khác nhau.
 Tool này dựng cho **lab tự vận hành**: VAmPI, crAPI, và expensr. Cả ba là ứng dụng cố tình cài lỗ
 hổng, chạy trong môi trường của bạn. Nó **không** dùng để quét hệ thống của bên thứ ba.
 
-Ràng buộc đó được cưỡng chế bằng code chứ bằng lời dặn:
+Ràng buộc đó được cưỡng chế bằng code chứ không phải bằng lời dặn:
 
 - addon mitmproxy dựng allowlist từ mảng `servers` của **chính đặc tả** được nạp
 - container của agent gắn vào một mạng docker `--internal`, nên nó không có default route
@@ -52,7 +53,7 @@ Ràng buộc đó được cưỡng chế bằng code chứ bằng lời dặn:
 - host ngoài allowlist chỉ đọc được bằng `GET`, `HEAD`, `OPTIONS` và không kèm thân request
 - `tools/finding.py` từ chối lấy response của host ngoài allowlist làm bằng chứng
 
-Muốn chạy trên một mục tiêu khác thì sửa `configs/` và đặc tả, chứ đừng nới allowlist.
+Muốn chạy trên một mục tiêu khác thì sửa `configs/` và đặc tả, đừng nới allowlist.
 
 ## Cài một lần
 
@@ -102,7 +103,7 @@ gì thêm**: binary kèm đọc đúng chỗ đó.
 
 Đường thứ hai, không cần đăng nhập tương tác: đặt biến môi trường `ANTHROPIC_API_KEY`.
 
-Không có bước này thì run chết ngay lượt đầu, và thông báo sẽ nói về **xác thực** chứ về cài đặt,
+Không có bước này thì run chết ngay lượt đầu, và thông báo sẽ nói về **xác thực** chứ không phải về cài đặt,
 nên đừng đi tìm lỗi cài. Chạy `auth status` trước là cách rẻ nhất để loại khả năng đó.
 
 Nếu chạy bằng subscription thì `total_cost_usd` trong `run.json` là **con số quy đổi, không phải
@@ -148,7 +149,19 @@ dựng lại thì hai lần chạy không độc lập.
 
 ## Chạy
 
-Mặc định là backend `scripted`, nó **không gọi model nào**:
+**Cách nhanh nhất là giao diện web:**
+
+```bash
+.venv/bin/api-agent
+```
+
+Lệnh này mở trình duyệt. Mọi bước còn lại làm trên web: nhập đường dẫn đặc tả, mục tiêu, cách đăng
+nhập, tài khoản thử nghiệm, kiểm trước, quét, theo dõi trực tiếp, và xem báo cáo ngay trong trang.
+Từng bước ở **`docs/HUONG_DAN_SU_DUNG.md`**. Cùng tài liệu đó có bốn lệnh `api-agent init`, `check`,
+`scan`, `report` làm đúng các bước ấy trên terminal.
+
+Phần dưới đây là lệnh tầng thấp `python -m agent run`, dùng khi cần chỉnh từng tham số của một lượt
+chạy. Mặc định là backend `scripted`, nó **không gọi model nào**:
 
 ```bash
 .venv/bin/python -m agent run \
@@ -178,7 +191,7 @@ Model lấy từ `configs/<app>.yaml`, và litellm tự hiểu prefix nhà cung 
 **Hai chỗ phải biết trước khi dùng nó:**
 
 - Nó **không so sánh được** với `agent_sdk`: khác model, khác cách đếm lượt, không subagent, và
-  `cost_usd` đến từ litellm chứ từ SDK. `run.json` ghi `backend` nên một bảng trộn hai backend sẽ
+  `cost_usd` đến từ litellm chứ không phải từ SDK. `run.json` ghi `backend` nên một bảng trộn hai backend sẽ
   tự lộ ra
 - **Đường tích hợp thật chưa chạy lần nào.** Vòng lặp tool, luật ngân sách và cách quy mã dừng đều
   có phép kiểm, nhưng chúng chạy bằng một hàm giả. Run thật đầu tiên bằng backend này là lần đầu
@@ -213,11 +226,11 @@ Tiến độ in ra **stderr** và nó **bật mặc định**, không cần cờ
 [tien-do] xong  stop_reason=done finding=7 (BFLA 1, BOLA 2, BOPLA 3, INJECTION 1)  lượt=93 request=151 thời gian=41m18s
 ```
 
-Dòng `FINDING` in **ngay lúc** một finding được nộp, nên bạn thấy tiến triển thật chứ chỉ thấy bộ
+Dòng `FINDING` in **ngay lúc** một finding được nộp, nên bạn thấy tiến triển thật chứ không chỉ thấy bộ
 đếm nhích. Dòng trạng thái ghi đè chính nó khi terminal là TTY, và **không** in ra khi stderr được
 dẫn vào file, để file log không thành vài trăm dòng rác.
 
-Tiến độ ra stderr chứ stdout, nên **stdout giữ nguyên từng byte** và mọi kịch bản đang đọc nó không
+Tiến độ ra stderr chứ không phải stdout, nên **stdout giữ nguyên từng byte** và mọi kịch bản đang đọc nó không
 đổi gì.
 
 **Cách phân biệt run đang chạy với run đã treo:** xem `tool_calls.jsonl` có dòng mới hay không.
@@ -247,7 +260,7 @@ Tám cờ đáng biết:
 
 ### Hai mươi cấu hình prompt
 
-Liệt kê bằng máy chứ đừng gõ tay:
+Liệt kê bằng máy, đừng gõ tay:
 
 ```bash
 .venv/bin/python -c "from tools.prompt import config_names; print(' '.join(config_names()))"

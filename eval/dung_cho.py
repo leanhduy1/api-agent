@@ -269,7 +269,7 @@ def _main(argv: list[str]) -> int:
 
     ap = argparse.ArgumentParser(prog="python -m eval.dung_cho")
     ap.add_argument("runs", nargs="+", type=Path)
-    ap.add_argument("--app", required=True, choices=["vampi", "crapi", "expensr"])
+    ap.add_argument("--app", required=True, choices=["vampi", "crapi", "expensr", "dvrestaurant"])
     ap.add_argument("--chi-tiet", action="store_true", help="in từng run thay vì bảng gộp")
     a = ap.parse_args(argv)
 

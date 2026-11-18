@@ -44,7 +44,7 @@ Phép thử nhanh: nếu bạn xoá file đáp án đi thì skill còn viết đ
 Đã đo được một lần: một khối dặn lớp lỗ hổng kèm ví dụ liệt kê tài khoản đưa đúng hai dòng đáp án
 mà nó mô tả lên 6/6. Nghe như cải thiện, thật ra nó **ép agent nộp một thứ nó đúng khi không nộp**:
 trên lab đó endpoint liệt kê tài khoản là công khai theo thiết kế, và 7 trên 9 lượt chạy nhận ra
-điều đó rồi cố ý im lặng kèm lý do tự viết. Chỉnh nó là chỉnh theo bộ chấm chứ theo mục tiêu.
+điều đó rồi cố ý im lặng kèm lý do tự viết. Chỉnh nó là chỉnh theo bộ chấm chứ không phải theo mục tiêu.
 
 ### Đăng ký
 
@@ -59,13 +59,13 @@ Skill mới phải vào **đúng một** chuyên gia trong `prompts/experts.json
 
 Tập skill của các chuyên gia phải **phủ kín và không chồng** tập của cấu hình đang chạy, và có một
 phép kiểm khoá điều đó. Một skill không thuộc chuyên gia nào là một lớp lỗ hổng **không ai được
-giao**, và triệu chứng là lớp đó im lặng chứ báo lỗi.
+giao**, và triệu chứng là lớp đó im lặng chứ không phải báo lỗi.
 
 ### Skill framework thì khác
 
 `skills/frameworks/*.md` mang dấu nhận diện của một framework. Chúng chỉ được khai vào
 `configs/<app>.yaml` **sau khi đã đo trên chính app đó**. Lý do: một dấu đo trên một app có thể là
-đặc tính của **app** chứ của framework. Đã đo được một lần như vậy: ba trong các khẳng định của một
+đặc tính của **app** chứ không phải của framework. Đã đo được một lần như vậy: ba trong các khẳng định của một
 skill framework hoá ra là đặc tính của một app cụ thể, không phải của framework.
 
 ## Thêm một khối prompt
@@ -88,7 +88,7 @@ Hai chuyện đã đo được về khối prompt, và cả hai nên biết trư
 2. **Một khối có thể làm hỏng chỗ khác.** Đo được: một khối viết để mở một đường lại làm agent
    **dừng sớm hơn** ở một dòng khác, vì nó dạy agent nhận ra giới hạn của thiết bị đo rồi agent
    dùng nhận thức đó để giải thích vì sao nó không chứng minh được. Nên khi thêm khối, đọc **theo
-   dòng** chứ chỉ đọc tổng
+   dòng** chứ không chỉ đọc tổng
 
 Độ dài cũng là một biến: giữ cấu hình mới trong khoảng **30 phần trăm** độ dài của `full`, nếu không
 bạn đang đo cả độ dài prompt lẫn nội dung của nó.

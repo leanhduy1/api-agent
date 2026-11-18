@@ -5,6 +5,11 @@ TỰ VIẾT. Strix không có file nào cho lớp này ở mức API.
 và `header_injection.md` nhưng chúng nhắm vào trình duyệt và vào việc chèn header, không
 nhắm vào cấu hình sai của một API. Đây là một trong bốn lớp mà 11 file plan chọn để hở, xem
 skills/README.md.
+CHÉP THÊM 18/10/2026, mục "Dùng công cụ quét": nguồn `vendor/strix/strix/skills/tooling/nuclei.md`.
+Thư mục `tooling/` của Strix từng bị bỏ trọn vì ảnh sandbox cũ không có binary nào, lý do
+ghi ở `PROGRESS.md:1420`. Ảnh đổi sang nền Kali ngày 18/10/2026 nên lý do đó hết hiệu lực,
+xem `docs/DIVERGENCE.md` mục 23.
+
 -->
 
 # Cấu hình sai
@@ -55,6 +60,46 @@ Trùng với `inventory.md`, nhưng ở đó câu hỏi là "có tồn tại kh�
 đi lọt mà đặc tả khai `security` thì đó là `BFLA`, còn chỗ nào đặc tả **không** khai
 `security` cho một operation rõ ràng nhạy cảm thì đó là lớp này: đặc tả và thực tế đều sai
 cùng một chỗ.
+
+## Dùng công cụ quét, và khi nào thì ĐƯỢC dùng
+
+**Điều kiện dùng, và nó là điều kiện thật chứ một lời khuyên.** Công cụ quét chỉ được gọi **sau khi
+bạn đã có một giả thuyết về một operation cụ thể**, tức đã gửi ít nhất một request tới nó và đọc
+response. Thấy một tham số rồi vác công cụ ra quét là **không** có suy luận, và nó đốt ngân sách
+của cả run cho một lượt đoán. Trình tự đúng: đọc đặc tả, gửi một request, thấy một dấu hiệu, rồi
+mới dùng công cụ để **xác nhận và khai thác** dấu hiệu đó.
+
+**nuclei**, hai cờ **bắt buộc** ở môi trường này:
+
+```sh
+nuclei -proxy "$http_proxy" -ni -im openapi -l /work/openapi.json \
+  -timeout 5 -rl 20 -c 5 -silent -nc
+```
+
+- `-proxy` vì nó **không** đọc biến môi trường proxy
+- **`-ni` bắt buộc.** Mặc định nuclei gọi ra máy chủ OAST ngoài như `oast.pro` để dò tương tác
+  ngoài băng, và những host đó **ngoài phạm vi kiểm thử**, nên chúng bị chặn và lượt quét thành
+  nhiễu
+- `-im openapi` nhận thẳng đặc tả, tức đúng đầu vào của bài toán này. Ghi đặc tả ra `/work` trước
+  bằng `spec_operations` rồi trỏ `-l` vào đó
+- `-rl` và `-c` để thấp vì mỗi template là nhiều request
+- template nằm ở `/opt/nuclei-templates`, 14.036 file đã tải sẵn. Đừng gọi
+  `-update-templates`: container không ra được Internet
+- chọn template hẹp bằng `-id` hoặc `-tags`, chứ chạy cả kho. Đo được: hai template bằng `-id`
+  tốn **6** request, còn cả kho thì không ai đo nổi trong ngân sách của một run
+- nuclei báo theo **chữ ký**, nên kết quả của nó là một **dấu hiệu**, chưa phải một finding. Vẫn
+  phải tự dựng cặp đối chứng rồi lấy `request_id` như mọi lớp khác
+
+
+**Ba chỗ hỏng chung, cả ba đã đo:**
+
+- request của công cụ **ăn vào cùng ngân sách** với request của bạn, và một lượt quét hẹp vẫn cỡ
+  hàng chục tới trăm request. Xem ngân sách còn lại trước khi gọi
+- **công cụ không nói cho bạn `request_id`.** Nên một kết quả quét **chưa phải bằng chứng**: sau khi
+  công cụ chỉ ra chỗ hỏng, bạn phải **gửi lại chính request quyết định** bằng `curl -i` hoặc
+  `http_request` để lấy id, rồi mới nộp finding. Bỏ bước này là bỏ công
+- lệnh bị hạ sau trần thời gian của tool `shell` và trả mã 124, nên hãy hẹp phạm vi lại chứ tăng
+  thời gian
 
 ## Đọc kết quả
 

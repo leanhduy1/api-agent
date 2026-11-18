@@ -64,7 +64,7 @@ max_turns: 300
 | `base_url` | phải khớp `servers` của đặc tả. Lệch một cổng là mọi request bị chặn |
 | `identities` | **ít nhất hai danh tính cùng vai**. Đó là cặp đối chứng của `BOLA`, và thiếu nó thì lớp đó không chứng minh được. Thêm một danh tính khác vai cho `BFLA`. **Đọc mục ngay dưới: vai KHÔNG có trường để khai** |
 | `token_path` | đường dẫn tới token trong thân response đăng nhập, dạng danh sách khoá. Nó đi theo **từng khoá lồng nhau**, nên token ở `result.access.token` khai là `[result, access, token]` |
-| `header` | **giá trị** của header, không phải tên header. Tên là `Authorization` và nó **cố định trong mã**, không khai được. Nên `"Token {token}"` cho ra `Authorization: Token <token>`. Nếu app của bạn dùng một header tên khác, ví dụ `X-Auth-Token`, thì phải sửa mã chứ khai ở đây |
+| `header` | **giá trị** của header, không phải tên header. Tên là `Authorization` và nó **cố định trong mã**, không khai được. Nên `"Token {token}"` cho ra `Authorization: Token <token>`. Nếu app của bạn dùng một header tên khác, ví dụ `X-Auth-Token`, thì phải sửa mã chứ không phải khai ở đây |
 | `refresh_on` | mã nào thì làm mới token rồi gửi lại đúng một lần. Mặc định chỉ `401`. crAPI cần thêm `404`. **Nếu app của bạn dùng một mã lạ thì đọc mục "Mã trạng thái lạ" dưới** |
 
 ### Vai của tài khoản KHÔNG có trường để khai, và tên là tín hiệu duy nhất
@@ -95,7 +95,7 @@ Nếu bạn muốn giữ tên thật thì **thông tin vai phải vào một ch�
 
 `frameworks` thì **chỉ khai khi đã đo**. Khai `spring_boot` vì app dùng Spring Boot là chưa đủ: một
 skill framework mang những dấu nhận diện đo trên **một** app cụ thể, và chúng có thể là đặc tính của
-app đó chứ của framework. Để trống nếu chưa đo.
+app đó chứ không phải của framework. Để trống nếu chưa đo.
 
 ### 3. Đăng ký app vào BỐN chỗ, không một chỗ
 
@@ -111,7 +111,7 @@ DANH_SACH_SPEC = {
 Bỏ bước này thì `python -m agent run` vẫn chạy được, nhưng ma trận đo đạc không biết app mới.
 
 **Ba chỗ nữa, và bản trước của tài liệu này bỏ sót cả ba.** Thêm 12/10/2026 sau một lượt đánh giá
-bằng agent context sạch, nó tìm ra bằng `grep` chứ bằng đọc tài liệu.
+bằng agent context sạch, nó tìm ra bằng `grep` chứ không phải bằng đọc tài liệu.
 
 **(a) Ba danh sách `choices` gõ cứng trong `eval/`:**
 

@@ -71,11 +71,11 @@ biết file nào thuộc phạm vi vân tay.
 
 ### `doi_chieu.py`: một thuật toán có thể sai IM LẶNG
 
-Nó khớp sổ tool call với transcript để biết **agent nào** gọi mỗi lời gọi. Phải khớp chứ truyền
+Nó khớp sổ tool call với transcript để biết **agent nào** gọi mỗi lời gọi. Phải khớp chứ không phải truyền
 thẳng id, vì `Registry` dùng chung cho cả run.
 
 Tách thành hàm thuần, không đọc file, không gọi mạng, vì **chỗ chứng minh nó không sai là 33 phép
-kiểm chứ một run thật 9 usd**.
+kiểm chứ không phải một run thật 9 usd**.
 
 ### `judge.py`: context sạch, và nó KHÔNG phải nguồn sự thật
 
@@ -132,7 +132,7 @@ test được bằng pytest **không cần mạng và không tốn hạn mức**
 
 1. **`backends/litellm.py` chưa chạy thật lần nào.** 14 phép kiểm đều bơm một `completion` giả, nên
    đường tích hợp thật là chỗ chưa ai đi. Dấu hiệu sẽ thấy: một lượt `--backend litellm` ném ở **tầng
-   litellm** chứ ở vòng lặp
+   litellm** chứ không phải ở vòng lặp
 2. **Không có cơ chế cắt khi agent đứng yên**, chỉ có thiết bị **đo** nó,
    `Usage.khoang_lang_lon_nhat`
 3. **Không giới hạn tổng số agent**, chỉ giới hạn song song và độ sâu
@@ -146,7 +146,7 @@ test được bằng pytest **không cần mạng và không tốn hạn mức**
 con số phép kiểm trong tài liệu này là số của **cây nguồn** của nhóm phát triển, không phải thứ bạn
 chạy được.
 
-Lý do nó bị loại, và nó là lý do thật chứ một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
+Lý do nó bị loại, và nó là lý do thật chứ không phải một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
 thuộc hiện vật đo đạc của đồ án**, tức thư mục `runs/` cùng các bản ghim trong `docs/`, và 58 file
 phụ thuộc những script đo đạc cũng không đi kèm. Đưa cả `tests/` vào sẽ cho một bộ phép kiểm **đỏ
 phần lớn** vì thiếu dữ liệu, và một bộ kiểm đỏ sẵn thì không ai đọc.

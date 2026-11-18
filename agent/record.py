@@ -52,6 +52,22 @@ ROOT = Path(__file__).resolve().parent.parent
 # - `tests/` không ở đây vì lý do hiển nhiên
 _GOI_HANH_VI = ("agent", "backends", "tools", "proxy", "sandbox")
 
+# File **không phải `.py`** nhưng mang hành vi của agent, nên chúng phải vào vân tay.
+#
+# **Vì sao danh sách này tồn tại, 19/10/2026.** Người học hỏi *"lô kia là chạy bản mới đã đổi
+# sandbox chưa"*, và tôi **không trả lời được bằng vân tay**: `van_tay_code` chỉ băm `*.py`, nên
+# `sandbox/Dockerfile` không vào `code_sha256` dù `sandbox` nằm trong `_GOI_HANH_VI`. Hai run cùng
+# mã Python mà một chạy `python:3.12-slim` và một chạy Kali có **cùng** vân tay.
+#
+# Đó là lỗ hở nặng, vì ảnh sandbox là một đầu vào hành vi mạnh: lô 18/10/2026 đổi ảnh và thêm
+# `john`, `sqlmap`, `nuclei`, `ffuf`, `/usr/share/wordlists/`. Và `eval/ma_tran.BAT_BIEN_GIUA_O`
+# so `code_sha256` giữa các ô, nên không có nó thì hai ô chạy hai ảnh trộn được vào một bảng mà cờ
+# bất biến **không kêu**. Xem mục `[VỠ]` ngày 19/10/2026 trong `DECISIONS.md`.
+#
+# Khai tường minh chứ glob mọi file: một glob sẽ hút cả `__pycache__`, cả file tạm, và cả
+# `sandbox/certs/` vốn sinh ra khác nhau ở từng máy nên nó làm hai máy cùng cây khai hai vân tay.
+_FILE_HANH_VI_KHAC = ("sandbox/Dockerfile",)
+
 
 def van_tay_code(goc: Path | None = None) -> str:
     """Vân tay sha256 của mã nguồn mang hành vi của agent.
@@ -89,6 +105,14 @@ def van_tay_code(goc: Path | None = None) -> str:
         # cho thấy Python nhận lại bytecode của bản đã sửa, nên `__pycache__` lệch mà mã nguồn thì
         # không. Để nó vào vân tay thì hai run cùng code khai hai vân tay khác nhau.
         duong_dan += [p for p in d.rglob("*.py") if "__pycache__" not in p.parts]
+    # Cộng các file hành vi không phải `.py`. Thiếu một file trong danh sách thì **ném**, không bỏ
+    # qua im lặng: một tên gõ sai làm vân tay thu hẹp phạm vi mà không ai thấy, đúng hình dạng mà
+    # `tests/test_chung_nhan.py::test_moi_file_theo_doi_con_ton_tai` tồn tại để chống.
+    for ten in _FILE_HANH_VI_KHAC:
+        f = thu_muc / ten
+        if not f.is_file():
+            raise FileNotFoundError(f"file hành vi khai trong `_FILE_HANH_VI_KHAC` không có: {ten}")
+        duong_dan.append(f)
     for p in sorted(duong_dan, key=lambda x: x.relative_to(thu_muc).as_posix()):
         h.update(p.relative_to(thu_muc).as_posix().encode())
         h.update(b"\0")
@@ -325,6 +349,11 @@ class RunRecord:
         self._do_phu_thao_tac: float | None = None
         self._do_phu_tham_so: float | None = None
         self._notes: list[str] = []
+        # Các lần bộ canh khởi động lại mục tiêu giữa run, `None` nghĩa là bộ canh không bật.
+        # Phân biệt hai thứ đó vì "0 lần" là đã canh và sạch. Xem `agent/canh_muc_tieu.py`.
+        self._hoi_sinh: list[dict[str, Any]] | None = None
+        # Các lần cửa chốt chặn agent gốc dừng, `None` nghĩa là cửa không được nối.
+        self._cua_chot: dict[str, Any] | None = None
         # Sổ tool call, ghi thành `tool_calls.jsonl` chứ không vào `run.json`. Hai lý do: một run
         # có hàng trăm lượt nên nó làm `run.json` không đọc được bằng mắt, và ghi nối từng dòng thì
         # một lần kill giữa run vẫn giữ được phần đã ghi, khác `run.json` vốn viết lại cả file.
@@ -972,6 +1001,75 @@ class RunRecord:
                 f"{list(ghep.ten_lech_so_luong)}, lệch đối số {list(ghep.ten_lech_doi_so)}"
             )
 
+    def ghi_anh_sandbox(self, anh_id: str | None) -> None:
+        """Ghi id ảnh Docker của sandbox vào `run.json`.
+
+        **Vì sao, 19/10/2026.** Trước hôm nay `run.json` không ghi ảnh sandbox: không tag, không
+        digest. Nên câu *"run này chạy ảnh nào"* phải chứng minh bằng một chuỗi năm bước đối chiếu
+        mốc thời gian, dùng được một lần cho ba run đã biết và không dùng được cho một ma trận.
+
+        Ghi **cạnh** `code_sha256` chứ thay nó: `sandbox/Dockerfile` nay đã vào vân tay, nên vân tay
+        nói *"Dockerfile nào"*, còn trường này nói *"ảnh đã dựng từ Dockerfile đó có đúng là ảnh
+        đang chạy không"*. Hai câu khác nhau: một `docker build` bị bỏ qua làm hai câu đó lệch.
+
+        `None` là giá trị hợp lệ, nghĩa là **không đọc được**, chứ "không có sandbox". Hai trạng
+        thái đó phân biệt bằng `notes`, nơi `_mo_sandbox` ghi thẳng khi run không dựng sandbox.
+        """
+        self._anh_sandbox = anh_id
+        self.flush()
+
+    def ghi_van_tay_tool(self, ten: Iterable[str]) -> None:
+        """Ghi vân tay **sổ tool đã dựng thật** vào `run.json`.
+
+        **Vì sao, 19/10/2026, và nó là chỗ đã hỏng thật cùng ngày.** Nhánh `full_v6` chạy trọn 3
+        run thật với một registry y hệt `full`, vì `agent/runner.py` không truyền `tool_them` vào
+        `build_registry`. Thí nghiệm đã ghi trước **không chạy**, và sáu hiện vật không nói ra điều
+        đó: `meta` khai `config_name="full_v6"` cùng `with_tools=True`, hai thứ đều là **lời khai
+        theo cấu hình**, không phải số đo của thứ model thật sự nhận.
+
+        Ba vân tay đang có đều không phủ được trục này, kiểm được trên chính 6 run đó:
+        `prompt_sha256` **GIỐNG** cả hai nhánh, vì `full_v6` lệch ở `tool_them` chứ ở khối prompt.
+        `code_sha256` **GIỐNG**, vì cả hai nhánh chạy cùng cây mã. `van_tay_chuyen_gia` **GIỐNG**.
+        Nên thứ duy nhất phân biệt được hai nhánh trong hiện vật là `tool_calls.jsonl`, tức một suy
+        luận từ **hành vi của model**: tool không được gọi lần nào thì không phân biệt được "harness
+        không nạp" với "model không dùng". Đúng hai trạng thái mà trục này tồn tại để tách.
+
+        Băm **tên đã sắp** chứ danh sách thô: thứ tự đăng ký tool không phải một biến của thí
+        nghiệm, và một vân tay nổ vì thứ tự thì người ta sẽ bỏ qua nó. Cùng lý lẽ với
+        `van_tay_chuyen_gia`.
+
+        Lấy từ `registry.names()`, tức **sau** `build_registry`, không từ `prompt_cfg.tool_them`.
+        Băm thứ đã khai thì nó khai lại chính lời khai vừa sai, và trường này sẽ xanh suốt ngày
+        19/10/2026 trong khi thí nghiệm không chạy.
+
+        **Tra Strix, kết luận là KHÔNG CÓ GÌ ĐỂ CHÉP.** Hai lệnh tái lập được:
+
+            grep -rn 'tool_names|available_tools|tool_registry|register_tool' \\
+                vendor/strix/strix --include='*.py'
+            grep -rn 'metadata' vendor/strix/strix --include='*.py'
+
+        Lệnh đầu ra 0 dòng. Lệnh thứ hai ra `report/usage.py:45-49`, nơi Strix ghi `agent_name` và
+        `model` cho mỗi agent, và **không ghi tập tool**. Hợp lý cho nó: tập tool của Strix cố
+        định nên không có gì để biến thiên, và nó không có khái niệm ablation theo tool. Loại 1
+        mục "Phản biện Strix": Strix giải một bài toán khác.
+        """
+        self._van_tay_tool = hashlib.sha256("\0".join(sorted(ten)).encode("utf-8")).hexdigest()
+        self.flush()
+
+    def ghi_cua_chot(self, tom_tat: dict[str, Any]) -> None:
+        """Ghi bản tóm tắt cửa chốt vào `run.json`.
+
+        **Nhận một dict chứ một danh sách, sửa 09/11/2026.** Bản trước nhận `lan_chan` và ghi một
+        danh sách trần, nên một run có `cua_chot: []` không phân biệt được "hook nổ mà chưa đủ
+        ngưỡng" với "hook không nổ lần nào". Xem `CuaChot.so_lan_stop`.
+        """
+        self._cua_chot = dict(tom_tat)
+        self.flush()
+
+    def ghi_hoi_sinh(self, su_kien: Sequence[dict[str, Any]]) -> None:
+        self._hoi_sinh = [dict(x) for x in su_kien]
+        self.flush()
+
     def note(self, text: str) -> None:
         """Ghi một sự kiện đáng nhớ của run, ví dụ context bị nén hay một lần từ chối."""
         self._notes.append(f"{time.time():.0f} {text}")
@@ -1011,6 +1109,13 @@ class RunRecord:
         """
         d = asdict(self._meta)
         d["max_turns_tong_hieu_dung"] = self._meta.max_turns_tong_hieu_dung
+        # Ghép ở đây vì `RunMeta` là `frozen`, cùng khuôn với dòng trên.
+        d["sandbox_anh_id"] = getattr(self, "_anh_sandbox", None)
+        # Cùng khuôn với dòng trên, và cùng lý do: nó chỉ biết được **sau** khi `build_registry`
+        # chạy, còn `RunMeta` dựng trước đó vì `RunRecord` là đối số của chính `build_registry`.
+        # Xem `ghi_van_tay_tool`. `None` nghĩa là run này chưa dựng sổ tool, và nó phải phân biệt
+        # được với một sổ tool rỗng, vì sổ rỗng có vân tay của chuỗi rỗng chứ `None`.
+        d["van_tay_tool"] = getattr(self, "_van_tay_tool", None)
         return d
 
     def _usage_dict(self) -> dict[str, Any]:
@@ -1045,6 +1150,8 @@ class RunRecord:
             # dấu hiệu sai của mục 30 `docs/DIVERGENCE.md` cần. Hai con số lệch nhau là một tín
             # hiệu, không phải một lỗi.
             "tool_calls_ghi_so": self._so_tool_call,
+            "muc_tieu_hoi_sinh": self._hoi_sinh,
+            "cua_chot": self._cua_chot,
             "notes": list(self._notes),
             "updated_at": time.time(),
         }

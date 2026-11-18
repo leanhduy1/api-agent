@@ -33,8 +33,10 @@ và phần dao động. Đồ án cần "đo được chính xác và lặp lạ
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import sqlite3
 import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
@@ -42,6 +44,8 @@ from pathlib import Path
 from typing import Any
 
 from eval.cham import APP_GIU_KIN, Ban, KetQuaCham, cham_run, doc_findings
+from eval.cham import DANH_SACH_SPEC as _DANH_SACH_SPEC_CHAM
+from eval.muc_tieu_chet import KetQuaMucTieuChet, do_muc_tieu_chet, doc_tu_run
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +133,11 @@ class MotLan:
     # của hai thước khác nhau, mà không dòng nào trong bảng nói ra. Chuyện đó **đã xảy ra**:
     # `vampi-11` được nhận ngày 06/10/2026 làm mẫu số VAmPI đi từ 10 lên 11.
     gt_sha256: str | None = None
+    # Mục tiêu có chết giữa lần chạy này không, đọc từ `evidence.sqlite`. Thêm 09/11/2026.
+    #
+    # `None` nghĩa là **không đo được**, tức thư mục không có kho bằng chứng, không phải "sống".
+    # Xem `eval/muc_tieu_chet.py` cho phép đo và `KetQuaO.so_lan_chet` cho chỗ nó đi vào bảng.
+    muc_tieu_chet: KetQuaMucTieuChet | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +173,17 @@ class KetQuaO:
     # in `0,0%`. Một lượt review ngày 04/10/2026 đo được trên expensr bản `da_va`, nơi không dòng
     # nào mang `con_o_ban_da_va` nên mẫu số là 0: bảng in `0.0%` trông như "agent tìm được 0".
     mau_so: int = 0
+    # Mẫu số **chỉ gồm dòng mà khoá join biểu diễn được**, cộng tử số trên mẫu số đó. Thêm
+    # 09/11/2026, chốt trong ba việc còn treo.
+    #
+    # **Vì sao nó phải lên tới đây, và đây là lần THỨ BA cùng một hình dạng.** `eval/khoa_duoc.py`
+    # tồn tại vì một số dòng đáp án khoá join không biểu diễn được, nên chúng trượt **bằng xây
+    # dựng** chứ vì agent. `eval/cham.py` đã tính `so_khop_khoa_duoc` trên `mau_so_khoa_duoc` và
+    # in nó trong `MucCham.bao_cao()`, nhưng `bang()` **không gọi** hàm đó, nên con số ấy không
+    # bao giờ tới bảng chương 5. Đúng chỗ hỏng mà `chat_doi_chung` và `chat_nhieu` đã mắc, cả hai
+    # lần đều do một lượt review context sạch bắt.
+    mau_so_khoa_duoc: int = 0
+    khoa_duoc_so_khop: ThongKe = field(default_factory=lambda: thong_ke([]))
     # Cảnh báo của bộ chấm, ví dụ "không dòng nào có `parameter_accept`". Bản đầu bỏ rơi chúng ở
     # `MotLan`, nên một tỷ lệ 0/0 đi vào bảng mà không mang theo câu giải thích đã có sẵn.
     canh_bao: tuple[str, ...] = ()
@@ -199,6 +219,15 @@ class KetQuaO:
     # vì **không đo được**, tức run chạy trước 06/10/2026, không vì cặp đối chứng nào cũng sạch.
     # Cùng lý lẽ với `do_duoc_can_cu`.
     do_duoc_nhieu: bool = True
+    # Bao nhiêu lần của ô kết thúc trên một mục tiêu đã chết, trên bao nhiêu lần **đo được**.
+    # Thêm 09/11/2026. `eval/muc_tieu_chet.py` đo được 7 trên 9 run sau Kali như vậy, 26 tới 83
+    # phần trăm thời gian, cả bảy `stop_reason="done"`, và trước hôm nay bảng không nói ra. Nên
+    # một ô mất 83 phần trăm thời gian trông như một ô thường, và hiệu số giữa hai cấu hình lẫn
+    # với chuyện ô nào xui hơn.
+    so_lan_chet: int = 0
+    so_lan_do_duoc_chet: int = 0
+    # Phần thời gian chết, trung bình trên các lần **đo được**, lần sống tính 0.
+    ty_le_giay_chet: ThongKe = field(default_factory=lambda: thong_ke([]))
 
 
 # Trường được phép khác nhau giữa hai ô **cùng app**, tức đúng trục ablation của mục 5.3.
@@ -292,6 +321,69 @@ def lech_giua_cac_o(ket_qua: Sequence[KetQuaO]) -> list[str]:
     return ra
 
 
+def truc_tool_khong_khop(ket_qua: Sequence[KetQuaO]) -> list[str]:
+    """Hai ô khai khác nhau ở trục **tool** thì `van_tay_tool` của chúng phải thật sự khác.
+
+    **Đây là phép kiểm chiều ngược của `lech_giua_cac_o`, và nó tồn tại vì một ma trận đã hỏng.**
+    `lech_giua_cac_o` bắt chỗ hai ô khác nhau **quá nhiều** biến. Phép này bắt chỗ hai ô khác nhau
+    **quá ít**: ngày 19/10/2026 ma trận `runs/v6-vampi` chạy 6 run thật với hai ô khai `full` và
+    `full_v6`, và hai ô đó có **cùng một sổ tool**, vì `agent/runner.py` không truyền `tool_them`
+    vào `build_registry`. Mọi bất biến chéo ô đều xanh, đúng như chúng phải xanh, và không có gì
+    đỏ, vì cả bảng chỉ kiểm *"hai ô có cùng điều kiện không"* mà không kiểm *"ô này có khác ô kia
+    ở đúng cái nó khai không"*.
+
+    `van_tay_tool` **không** nằm trong `BAT_BIEN_GIUA_O`, và không được đưa vào đó: nó là trục
+    ablation của lớp cấu hình thứ bảy nên nó **phải** lệch, y như `prompt_sha256` phải lệch giữa
+    hai ô của trục khối prompt. Nên bảo vệ nó cần một phép kiểm riêng, không phải một dòng thêm
+    vào bộ bất biến.
+
+    Ba kết luận có thể, và cả ba đều phải nói ra chứ gộp thành một:
+
+    - hai ô khai **khác** `tool_them` mà vân tay **giống**: harness không nạp, thí nghiệm không
+      chạy, đây là ca đã xảy ra thật
+    - hai ô khai **giống** `tool_them` mà vân tay **khác**: một biến ngoài cấu hình đổi sổ tool,
+      ví dụ sandbox không dựng được nên tool `shell` vắng mặt ở một ô
+    - một ô **thiếu** `van_tay_tool`: run chạy trước 19/10/2026, hoặc một run chết trước
+      `build_registry`. Thiếu là **lệch**, cùng lý lẽ với `lech_giua_cac_o`
+    """
+    from tools.prompt import load_config
+
+    theo_app: dict[str, list[KetQuaO]] = {}
+    for r in ket_qua:
+        theo_app.setdefault(r.o.app, []).append(r)
+    ra: list[str] = []
+    for app, nhom in sorted(theo_app.items()):
+        if len(nhom) < 2:
+            continue
+        for i in range(len(nhom)):
+            for j in range(i + 1, len(nhom)):
+                a, b = nhom[i], nhom[j]
+                khai_a = tuple(load_config(a.o.cau_hinh).tool_them)
+                khai_b = tuple(load_config(b.o.cau_hinh).tool_them)
+                van_a = a.meta_bat_bien.get("van_tay_tool")
+                van_b = b.meta_bat_bien.get("van_tay_tool")
+                if van_a is None or van_b is None:
+                    thieu = [o.o.cau_hinh for o, v in ((a, van_a), (b, van_b)) if v is None]
+                    ra.append(
+                        f"{app}: {', '.join(thieu)} khong ghi `van_tay_tool`, "
+                        "nen khong kiem duoc so tool da dung that"
+                    )
+                    continue
+                if khai_a != khai_b and van_a == van_b:
+                    ra.append(
+                        f"{app}: {a.o.cau_hinh} va {b.o.cau_hinh} khai KHAC nhau o `tool_them` "
+                        f"({list(khai_a)} so {list(khai_b)}) ma `van_tay_tool` GIONG nhau "
+                        f"({str(van_a)[:8]}), tuc harness khong nap tool, thi nghiem KHONG CHAY"
+                    )
+                elif khai_a == khai_b and van_a != van_b:
+                    ra.append(
+                        f"{app}: {a.o.cau_hinh} va {b.o.cau_hinh} khai GIONG nhau o `tool_them` "
+                        f"ma `van_tay_tool` KHAC nhau ({str(van_a)[:8]} so {str(van_b)[:8]}), "
+                        "tuc mot bien ngoai cau hinh da doi so tool"
+                    )
+    return ra
+
+
 def _bam(v: Any) -> Any:
     """Giá trị so được, tức hash được.
 
@@ -379,9 +471,13 @@ def tong_hop_o(
             f"trung bình của ô này là trung bình của hai thước khác nhau."
         )
 
+    chet = [x.muc_tieu_chet for x in lan if x.muc_tieu_chet is not None]
     return KetQuaO(
         o=o,
         so_lan=len(lan),
+        so_lan_chet=sum(1 for k in chet if k.chet),
+        so_lan_do_duoc_chet=len(chet),
+        ty_le_giay_chet=thong_ke([k.ty_le_giay_chet for k in chet]),
         chat_so_khop=thong_ke([x.cham.chat.so_khop for x in lan]),
         chat_can_cu=thong_ke([x.cham.chat.so_khop_phan_quyet_co_can_cu for x in lan]),
         chat_doi_chung=thong_ke([x.cham.chat.so_khop_phan_quyet_co_doi_chung for x in lan]),
@@ -398,6 +494,10 @@ def tong_hop_o(
         do_duoc_can_cu=all(x.cham.chat.co_truong_can_cu for x in lan) if lan else True,
         do_duoc_nhieu=all(x.cham.chat.co_truong_ghi_xen_giua for x in lan) if lan else True,
         mau_so=lan[0].cham.mau_so_mo_rong if lan else 0,
+        # Mẫu số `khoa_duoc` là tính chất của **đáp án cộng khoá join**, không của lần chạy, nên
+        # lấy từ lần đầu giống `mau_so`. Tử số thì theo từng lần nên nó là một `ThongKe`.
+        mau_so_khoa_duoc=lan[0].cham.chat.mau_so_khoa_duoc if lan else 0,
+        khoa_duoc_so_khop=thong_ke([x.cham.chat.so_khop_khoa_duoc for x in lan]),
         canh_bao=tuple(
             dict.fromkeys(
                 [
@@ -421,12 +521,49 @@ def tong_hop_o(
     )
 
 
+def _cot_chet(r: KetQuaO) -> str:
+    """Ô "Mục tiêu chết" của bảng. Không đo được thì nói thế, không in `0/n` trông như sạch."""
+    if r.so_lan_do_duoc_chet == 0:
+        return "khong do duoc" if r.so_lan else ""
+    chu = f"{r.so_lan_chet}/{r.so_lan_do_duoc_chet} lần"
+    if r.so_lan_do_duoc_chet < r.so_lan:
+        chu += f", {r.so_lan - r.so_lan_do_duoc_chet} lần khong do duoc"
+    # Trung bình trên **mọi lần đo được**, lần sống tính 0, và chữ phải nói vậy. Bản đầu in "mất 42%
+    # thời gian" cho một ô có một lần chết mất 83 phần trăm và một lần sống, một lượt review context
+    # sạch 09/11/2026 chỉ ra câu đó dễ đọc thành "lần chết mất 42".
+    if r.so_lan_chet and r.ty_le_giay_chet.trung_binh is not None:
+        chu += (
+            f", trung bình {r.ty_le_giay_chet.trung_binh:.0%} thời gian chết trên "
+            f"{r.so_lan_do_duoc_chet} lần đo"
+        )
+    return chu
+
+
+def _cot_khoa_duoc(r: KetQuaO) -> str:
+    """Cột `Khoa duoc`: tử số trên mẫu số **chỉ gồm dòng mà khoá join biểu diễn được**.
+
+    In cả mẫu số chứ chỉ tỷ lệ, vì một tỷ lệ không mang mẫu số thì không đọc được giữa hai app, và
+    đó là cùng lý do `mau_so` đã phải lên bảng. Mẫu số 0 nghĩa là **chưa đo được**, không phải
+    "mọi dòng đều biểu diễn được", nên nó nói ra thành chữ.
+    """
+    if r.mau_so_khoa_duoc == 0:
+        return "khong do duoc"
+    tb = r.khoa_duoc_so_khop.trung_binh
+    if tb is None:
+        return f"mẫu số {r.mau_so_khoa_duoc}, chưa có lần chạy nào"
+    # Đặt tỷ lệ trước rồi mới tới ngoặc, vì bản đầu in `6.50 ± 0.71/8` và chuỗi đó đọc
+    # nhập nhằng thành `0.71/8`.
+    return (
+        f"{tb / r.mau_so_khoa_duoc:.1%} ({r.khoa_duoc_so_khop.ra_chu()} trên {r.mau_so_khoa_duoc})"
+    )
+
+
 def bang(ket_qua: Sequence[KetQuaO]) -> str:
     """Bảng markdown, một dòng một ô. Đây là thứ `docs/PLAN.md:279` gọi là "xuất bảng"."""
     d = [
         "| Ô | n | Mức chặt | Có căn cứ | Có đối chứng | Nhiễu đối chứng | Mức chính | "
-        "Tỷ lệ chặt | Tỷ lệ chính | Ngoài đáp án | ghi chú |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "Tỷ lệ chặt | Tỷ lệ chính | Khoa duoc | Ngoài đáp án | Mục tiêu chết | ghi chú |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in ket_qua:
         canh = f"{len(r.hong)} lần hỏng" if r.hong else ""
@@ -448,11 +585,19 @@ def bang(ket_qua: Sequence[KetQuaO]) -> str:
             + " | "
             + f"{r.chinh_so_khop.ra_chu()} | "
             f"{_ty(r.chat_ty_le, r.mau_so)} | {_ty(r.chinh_ty_le, r.mau_so)} | "
-            f"{r.ngoai_dap_an.ra_chu()} | {canh} |"
+            f"{_cot_khoa_duoc(r)} | "
+            f"{r.ngoai_dap_an.ra_chu()} | {_cot_chet(r)} | {canh} |"
         )
     d.append("")
     d.append("Hai cột `Mức chặt` và `Mức chính` ghi `trung bình ± dao động`, dao động là độ lệch")
     d.append("chuẩn **mẫu**, chia `n-1`. Ô nào `n=1` thì nó ghi rõ là chưa đủ để nói dao động.")
+    d.append("")
+    d.append("Cột `Khoa duoc` đứng trên một mẫu số **hẹp hơn**: chỉ những dòng đáp án mà khoá join")
+    d.append("biểu diễn được, theo `eval/khoa_duoc.py`. Những dòng còn lại trượt **bằng xây dựng**")
+    d.append(
+        "chứ vì agent, nên hai cột `Tỷ lệ` đứng trên mẫu số rộng là một **cận dưới**. Ba mẫu số"
+    )
+    d.append("khác nhau nên đừng so ba cột này với nhau, mỗi cột chỉ so được giữa hai ô.")
     co_mot_lan = [r.o.ten for r in ket_qua if r.so_lan == 1]
     if co_mot_lan:
         d.append("")
@@ -478,6 +623,30 @@ def bang(ket_qua: Sequence[KetQuaO]) -> str:
         )
         for x in lech:
             d.append(f"- {x}")
+    # Chiều ngược: hai ô khác nhau **quá ít**. Xem `truc_tool_khong_khop` cho ma trận đã hỏng theo
+    # đúng cách này ngày 19/10/2026.
+    lech_tool = truc_tool_khong_khop(ket_qua)
+    if lech_tool:
+        d.append("")
+        d.append(
+            "**CẢNH BÁO: trục tool khai một đằng, sổ tool thật một nẻo.** Hiệu số giữa các ô "
+            "dưới đây KHÔNG đọc được như một phép đo về tool."
+        )
+        for x in lech_tool:
+            d.append(f"- {x}")
+    # Mục tiêu chết giữa run. In **trước** cảnh báo của bộ chấm, cùng lý do với bất biến chéo ô:
+    # nó nói về chuyện một ô còn so được với ô khác hay không, không về một dòng đáp án.
+    o_chet = [r for r in ket_qua if r.so_lan_chet]
+    if o_chet:
+        d.append("")
+        d.append(
+            "**CẢNH BÁO: có lần chạy kết thúc trên một mục tiêu đã chết**, tức phần thời gian sau "
+            "mốc chết không đo được năng lực nào. Hiệu số giữa các ô dưới đây với ô khác lẫn với "
+            "chuyện ô nào mất nhiều thời gian hơn. Đọc từng lần bằng "
+            "`python -m eval.muc_tieu_chet`."
+        )
+        for r in o_chet:
+            d.append(f"- {r.o.ten}: {_cot_chet(r)}")
     moi_canh_bao = sorted({c for r in ket_qua for c in r.canh_bao})
     if moi_canh_bao:
         d.append("")
@@ -508,7 +677,20 @@ def _co_tool(ten_cau_hinh: str) -> bool:
 # Tiền tố thư mục khối của một **nhánh cải thiện** làn E. Giữ bản sao ở đây chứ import
 # `tests.goldens`: `eval/` là đường sản phẩm và nó không được phụ thuộc `tests/`.
 # `tests/test_bac_ablation.py` khoá chuyện hai bản không lệch nhau.
-_TIEN_TO_NHANH_CAI_THIEN = ("v2/", "v3/", "v4/")
+# Đồng bộ với `tests/goldens.TIEN_TO_CAI_THIEN`. Thêm `v5/` ngày 19/10/2026: hai danh sách đã lệch
+# từ lúc `full_v5` sinh ra, và hôm nay nó **không** gây hậu quả vì `v5` cộng 5 khối nên điều kiện
+# `len(them) == 1` loại nó trước. Sửa vì chỗ hỏng là một nhánh cải thiện tương lai cộng **đúng một**
+# khối, y như `full_v4` đã làm, và lúc đó bên này gọi nó là ô thăm dò còn bên kia thì không.
+# **Phải giống từng phần tử với `tests/goldens.TIEN_TO_CAI_THIEN`**, và chúng là hai bản sao cố ý:
+# `eval/` là đường sản phẩm nên nó không được import `tests/`. Cái giữ hai bên không lệch là
+# `tests/test_bac_ablation.py::test_hai_cho_suy_bac_tham_do_cho_cung_ket_qua`.
+#
+# **`v12/` và `v13/` thêm 11/11/2026, mục 356.** Trước đó danh sách này dừng ở `v9/` trong khi
+# `tests/goldens.py` đã có `v12/`, tức hai bản sao **đã lệch** và không ai thấy: `full_v12` lệch
+# `full` bằng `thay_skill` chứ bằng một khối, nên nó không bao giờ vào nhánh `len(them) == 1` ở
+# dưới. `full_v16` là cấu hình đầu tiên cộng **đúng một** khối mang tiền tố mới, và phép kiểm nổ
+# ngay. Đây là lý do phép kiểm ấy tồn tại, và nó vừa trả công lần đầu.
+_TIEN_TO_NHANH_CAI_THIEN = ("v2/", "v3/", "v4/", "v5/", "v8/", "v9/", "v12/", "v13/")
 
 
 def bac_ablation(ten_cau_hinh: str) -> str:
@@ -518,7 +700,16 @@ def bac_ablation(ten_cau_hinh: str) -> str:
       request nào, tức mục kiểm chứng 3, một phép thử **sàn**
     - `tham_do`: tập khối là của `full` **cộng** đúng một phần tử. Nó lệch mốc theo chiều **cộng**
       nên hiệu số của nó không cùng nghĩa với hiệu số của một ô ablation
+    - `cong_cu`: prompt giống `full` **từng byte**, biến duy nhất là một **tool** được bật thêm.
+      Hiệu số của nó không phải hiệu số giữa hai đoạn văn bản
     - `chu`: mọi cấu hình còn lại, tức chỉ đổi **chữ** của prompt theo chiều gỡ bớt
+
+    **Bậc `cong_cu` thêm ngày 19/10/2026** cùng `full_v6`, và lý do y hệt lý do sinh ra `tham_do`
+    hai tuần trước: `full_v6` ra `chu`, trong khi `chu` nghĩa là *đổi chữ của prompt*, mà prompt
+    của `full_v6` giống `full` từng byte, đo được 103.796 ký tự cả hai bên. Để nó ở `chu` thì
+    `ma_tran.json` khai rằng ô ấy đo một hiệu số văn bản, và bảng chương 5 đọc ngược: can thiệp
+    thật là một **công cụ**. Đây là lần thứ hai cùng một chỗ hỏng xuất hiện, nên nói thẳng hình
+    dạng của nó: `chu` là một **nhãn vét**, và một nhãn vét nhận mọi trục mới mà không ai thấy.
 
     **Bậc `tham_do` thêm ngày 07/10/2026**, sau khi một lượt review context sạch nêu đúng chỗ
     này: `full_tra_cuu` ra `chu` giống 11 ô ablation, nên trong `ma_tran.json` nó **trông như**
@@ -558,6 +749,18 @@ def bac_ablation(ten_cau_hinh: str) -> str:
             and cfg.use_frameworks == goc.use_frameworks
         ):
             return "tham_do"
+        # **Trục tool.** Khối, skill và framework y nguyên `full`, nhưng `tool_them` khác, nên
+        # `assemble()` của hai bên bằng nhau từng byte và biến duy nhất là registry tool. Suy ra
+        # cùng công thức với `tests/goldens.tool_them_configs`, và
+        # `tests/test_bac_ablation.py::test_hai_cho_suy_bac_cong_cu_cho_cung_ket_qua` khoá chuyện
+        # hai bên không lệch.
+        if (
+            list(cfg.blocks) == list(goc.blocks)
+            and cfg.skills == goc.skills
+            and cfg.use_frameworks == goc.use_frameworks
+            and cfg.tool_them != goc.tool_them
+        ):
+            return "cong_cu"
     return "chu"
 
 
@@ -611,6 +814,13 @@ def _ra_json(ket_qua: Sequence[KetQuaO]) -> dict[str, Any]:
                 "so_run": {k: asdict(v) for k, v in r.so_run.items()},
                 "dung_mot_lan_moi_o": r.dung_mot_lan_moi_o,
                 "mau_so": r.mau_so,
+                # Mẫu số `khoa_duoc` cùng tử số của nó. Chương 5 đọc JSON chứ đọc markdown,
+                # nên một cột chỉ có ở bảng chữ là một cột không tới chương 5.
+                "mau_so_khoa_duoc": r.mau_so_khoa_duoc,
+                "khoa_duoc_so_khop": asdict(r.khoa_duoc_so_khop),
+                "so_lan_chet": r.so_lan_chet,
+                "so_lan_do_duoc_chet": r.so_lan_do_duoc_chet,
+                "ty_le_giay_chet": asdict(r.ty_le_giay_chet),
                 # Vân tay code của ô. `None` nghĩa là các lần chạy không cùng một bản, và lúc đó
                 # `canh_bao` mang câu giải thích. Phải có trong JSON chứ chỉ trong bảng markdown,
                 # vì một con số chỉ nằm ở bản cho người đọc là một con số bị bỏ qua.
@@ -648,6 +858,229 @@ KHO_BANG_CHUNG = ("evidence.sqlite", "evidence.sqlite-wal", "evidence.sqlite-shm
 # được bước đó, và lúc đó nó cũng trộn.
 LUOT_TRUOC = ("tool_calls.jsonl", "transcript.jsonl")
 
+# Hiện vật **khám nghiệm** của một lượt chết giữa đường: lượt chạy lại ghi đè chúng ở tên gốc, nên
+# chúng phải được dời đi y như sổ tool call. Khác `LUOT_TRUOC` ở **lý do**: `LUOT_TRUOC` dời vì sổ
+# ghi nối nên hai lượt trộn số, còn tập này dời vì lượt mới **xoá sạch** bản ghi của lượt chết.
+#
+# **Vì sao danh sách này tồn tại, 13/11/2026.** Trần năm giờ giết ô `full_v16` lần 1 của
+# `runs/v15-vampi` sau khi nó tiêu **11,30 usd** và ghi **12 finding** vào `findings.csv`. Lượt
+# chạy lại đặt `findings.json` về `[]` và `run.json` về `stop_reason="dang_chay"` với
+# `cost_usd=0`, nên 11,30 usd biến mất khỏi bản ghi chi phí và 12 finding kia không đọc lại được.
+# Câu "Không mất gì" của `don_kho_cu` đúng cho **bảng** nhưng sai cho **khám nghiệm**, và uỷ quyền
+# 09/11/2026 đòi mọi dòng trượt có một câu vì sao đo được. `han_muc.jsonl` của lượt chết còn là
+# thứ duy nhất trả lời được câu hỏi treo ở mục 369. Xem mục 370 `DECISIONS.md`.
+KHAM_NGHIEM = (
+    "findings.json",
+    "findings.csv",
+    "report.md",
+    "coverage.json",
+    "do_phu.md",
+    "han_muc.jsonl",
+    "subagents.json",
+    "vong_doi_subagent.json",
+    "run.json",
+)
+
+
+# Phân vị 90 của thời lượng một run `done`, **đo được** trên 21 run thật của `runs/v14-vampi` và
+# `runs/v15-vampi` ngày 13/11/2026, lấy từ khoảng `ts` đầu tới `ts` cuối của `tool_calls.jsonl`:
+# nhỏ nhất 15, tứ phân vị 1 là 23, trung vị 28, tứ phân vị 3 là 31, phân vị 90 là **35**, lớn nhất
+# 48 phút. Lấy phân vị 90 chứ trung vị, vì chặn theo trung vị là chặn quá tay ở nửa số trường hợp,
+# còn để lọt một run dài hơn phân vị 90 chỉ mất đúng run ấy.
+PHUT_MOI_RUN = 35.0
+
+
+def con_du_cua_so(
+    *, resets_at: float | None, bay_gio: float, can_phut: float = PHUT_MOI_RUN
+) -> tuple[bool, str]:
+    """Cửa sổ năm giờ còn đủ chỗ cho một run nữa chạy xong hay không. Trả `(đủ, lý do)`.
+
+    **Vì sao hàm này tồn tại, 13/11/2026.** Trần năm giờ cắt ma trận B **hai lần trong một ngày**
+    và cả hai lần rơi **giữa một run**: `full_v16` lần 1 chết sau **11,30 usd**, `full` lần 3 chết
+    sau **10,41 usd**. Tổng mất trắng 21,71 usd trên 80,78 usd đã tiêu, tức **27 phần trăm**. Một
+    run chết giữa đường không để lại số đo nào, nên số tiền ấy mua đúng 0 dòng dữ liệu.
+
+    Và harness **đã biết trước**: `han_muc.jsonl` của các run lúc 14:47 và 15:19 ngày ấy đều ghi
+    `resets_at` trỏ 17:40, tức giờ đóng cửa sổ nằm trong hiện vật hơn hai tiếng trước khi nó đóng.
+    Nên đây là thông tin đã có mà không ai dùng, chứ một thứ cần đo thêm.
+
+    **Chiều của cái không biết là CHO CHẠY.** Không có `resets_at` thì hàm trả `True` kèm chữ
+    `KHONG BIET`, cùng chiều với mục 369. Lý lẽ: một lần chặn oan làm mất cả một lượt ngồi năm
+    giờ, còn một run chết mất khoảng 11 usd, nên hai cái sai không bằng giá nhau.
+
+    Đã tra `vendor/strix/`: Strix xử hạn mức **sau khi** đụng, không trước.
+    `tools/mcp/session.py:98`
+    `_retry_delay` chờ theo `Retry-After` rồi thử lại, và `core/runner.py:629` bắt `RateLimitError`
+    rồi ghi `_note_exit_reason("rate_limited")`. Nó **không có khái niệm** "đừng bắt đầu việc mà
+    cửa sổ còn lại không chứa nổi". Hợp với Strix vì nó muốn quét xong và một lần thử lại không
+    hỏng kết quả, không hợp ở đây vì `don_kho_cu` cố ý **không** cho hai lượt nối nhau thành một
+    phép đo. Kiểm bằng `grep -rn "_retry_delay\\|RateLimitError" vendor/strix/strix/tools/mcp/
+    session.py vendor/strix/strix/core/runner.py`. Mục 72 `docs/DIVERGENCE.md`.
+    """
+    if resets_at is None:
+        return True, (
+            "KHONG BIET giờ đóng cửa sổ năm giờ: không sổ hạn mức nào ghi `resets_at`. "
+            "Cho chạy, vì chặn vì không biết là chặn sai"
+        )
+    con_phut = (resets_at - bay_gio) / 60.0
+    if con_phut <= 0:
+        return True, f"cửa sổ năm giờ đã mở lại từ {-con_phut:.0f} phút trước"
+    if con_phut < can_phut:
+        # Một chữ số thập phân, không làm tròn về số nguyên. Lý do đo được 15/11/2026: cửa chặn
+        # nổ ở 34,6 phút và in ra "còn 35 phút, cần 35 phút", đọc lên giống một lỗi lệch một đơn
+        # vị ở phép so, nên nó tốn một lượt đi đọc lại `con_phut < can_phut`. Phép so vẫn chặt
+        # chẽ, chỗ sai là lời khai.
+        return False, (
+            f"cửa sổ năm giờ còn {con_phut:.1f} phút, cần {can_phut:.1f} phút cho một run. "
+            f"Một run chết giữa đường tốn khoảng 11 usd mà cho 0 dòng dữ liệu, xem mục 371"
+        )
+    return True, f"cửa sổ năm giờ còn {con_phut:.1f} phút, cần {can_phut:.1f}"
+
+
+# Mức cửa sổ **tuần** mà một run tiêu, đo được và đã có ở `scripts/truoc_khi_chay.py`. Giữ một
+# bản ở đây chứ import, vì `scripts/` không phải một gói và `eval/` không được phụ thuộc nó.
+SEVEN_DAY_MOI_RUN = 0.0111
+
+
+def con_du_cua_so_tuan(
+    *, utilization: float | None, moi_run: float = SEVEN_DAY_MOI_RUN
+) -> tuple[bool, str]:
+    """Cửa sổ **tuần** có chứa nổi một run nữa không.
+
+    **Vì sao nó tồn tại, 14/11/2026, mục 381 `DECISIONS.md`.** `con_du_cua_so` của mục 371 chỉ đọc
+    bản ghi `five_hour`, với lý lẽ ghi trong hậu kiểm mục 371 rằng "32 trên 32 run carry một bản
+    `five_hour`". Lý lẽ ấy **sai ngay ở ma trận ngay sau đó**: 5 run đầu của `runs/v16-vampi` ghi
+    **0** bản `five_hour` và chỉ ghi `seven_day`, vì cửa sổ năm giờ vừa reset nên không sự kiện nào
+    phát. Nên cửa nói `KHONG BIET` đúng lúc cửa sổ **tuần** đang ở 0,82 với
+    `status: allowed_warning`.
+
+    Chiều của không biết vẫn là **cho chạy**, y như cửa sổ năm giờ: chặn vì không biết là chặn sai.
+    """
+    if utilization is None:
+        return True, (
+            "KHONG BIET mức cửa sổ tuần: không sổ hạn mức nào ghi một bản `seven_day`. "
+            "Cho chạy, vì chặn vì không biết là chặn sai"
+        )
+    muc = float(utilization)
+    if muc + moi_run > 1.0:
+        return False, (
+            f"cửa sổ tuần ở {muc:.3f} mà một run tiêu khoảng {moi_run:.4f}, nên run sau cán "
+            f"{muc + moi_run:.3f} tức vượt trần 1,000. Một run chết giữa đường tốn khoảng 12 usd "
+            f"mà cho 0 dòng dữ liệu, xem mục 371. Chạy lại bằng `--tiep-tuc` sau khi cửa sổ tuần "
+            f"mở lại"
+        ).replace(f"{muc:.3f}", f"{muc:.3f}".replace(".", ","), 1)
+    return True, (f"cửa sổ tuần ở {muc:.3f}, một run tiêu khoảng {moi_run:.4f}, còn chỗ").replace(
+        f"{muc:.3f}", f"{muc:.3f}".replace(".", ","), 1
+    )
+
+
+def moc_utilization_seven_day(goc: Path, *, bay_gio: float | None = None) -> float | None:
+    """`utilization` của bản ghi `seven_day` **mới nhất còn hiệu lực**, dưới `goc`.
+
+    **"Còn hiệu lực" nghĩa là cửa sổ của bản ghi ấy chưa đóng**, tức `bay_gio < resets_at`. Một
+    `utilization` của cửa sổ **đã reset** là con số của một cửa sổ khác, và dùng nó là đúng lỗi mà
+    luật số 2 của phiên 13/11 nói: một con số của một thời điểm bị đọc thành một tính chất.
+
+    **Vì sao dòng này tồn tại, đo 15/11/2026 lúc 19:45, mục 382 `DECISIONS.md`.** Cửa sổ tuần reset
+    lúc 15/11 04:00, 15 giờ trước, nhưng bản ghi mới nhất của `runs/v16-vampi` là của 14/11 và ghi
+    **0,95**. Cửa chặn đọc 0,95 rồi kết luận "còn chỗ", và nó đúng **tình cờ**: với một con số cũ
+    là 0,99 thì nó chặn một cửa sổ đang mở hoàn toàn.
+    `scripts/truoc_khi_chay.MocHanMuc.da_reset` đã có đúng khái niệm này, và mục 381 làm rơi nó.
+
+    **Thiếu `resets_at` thì VẪN dùng.** Sổ cũ không có trường ấy, và bỏ một bản ghi vì thiếu trường
+    là tự làm mình mù thêm. Chiều của không biết ở đây là dùng, y như hai cửa còn lại.
+    """
+    import time as _time
+
+    gio = _time.time() if bay_gio is None else bay_gio
+    moi: tuple[float, float] | None = None
+    for f in goc.rglob("han_muc.jsonl"):
+        try:
+            noi_dung = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for dong in noi_dung.splitlines():
+            try:
+                x = json.loads(dong)
+            except Exception:
+                continue
+            if x.get("loai") != "seven_day":
+                continue
+            ut, gl, ra = x.get("utilization"), x.get("ghi_luc"), x.get("resets_at")
+            if ut is None or gl is None:
+                continue
+            if ra is not None and gio >= float(ra):
+                continue
+            if moi is None or float(gl) > moi[0]:
+                moi = (float(gl), float(ut))
+    return None if moi is None else moi[1]
+
+
+def _con_du_cua_so_nao(goc: Path) -> tuple[bool, str]:
+    """Cả **hai** cửa sổ phải chứa nổi một run nữa. Chặn nếu một trong hai không.
+
+    **Vì sao cả hai, 14/11/2026, mục 381 `DECISIONS.md`.** Mục 371 chỉ gác cửa sổ năm giờ, và ma
+    trận ngay sau nó cho thấy một run có thể **không ghi** bản `five_hour` nào, nên cửa nói
+    `KHONG BIET` đúng lúc cửa sổ tuần đang siết ở 0,82 với `status: allowed_warning`. Hai cửa sổ
+    độc lập nhau, nên phải hỏi cả hai.
+    """
+    import time as _time
+
+    du_gio, ly_do_gio = con_du_cua_so(
+        resets_at=moc_reset_five_hour(goc, rong=True), bay_gio=_time.time()
+    )
+    if not du_gio:
+        return False, ly_do_gio
+    du_tuan, ly_do_tuan = con_du_cua_so_tuan(utilization=moc_utilization_seven_day(goc))
+    if not du_tuan:
+        return False, ly_do_tuan
+    return True, f"{ly_do_gio}, và {ly_do_tuan}"
+
+
+def moc_reset_five_hour(goc: Path, *, rong: bool = False) -> float | None:
+    """`resets_at` của bản ghi `five_hour` **mới nhất**, hoặc `None`.
+
+    Đọc `five_hour` chứ `seven_day`: hai cửa sổ có hai giờ đóng khác nhau, và cái cắt ma trận
+    trong ngày là cửa sổ năm giờ. Sắp theo `ghi_luc` chứ theo thứ tự file, vì `rglob` không hứa
+    thứ tự nào.
+
+    **`rong=True` quét cả cây cha, không chỉ `goc`.** Thêm 16/11/2026, mục 389 `DECISIONS.md`.
+    Mặc định vẫn là `False`, tức hành vi cũ y nguyên, và **chỉ chỗ gọi của CLI bật nó**. Lý do:
+    chỗ gọi ấy là chỗ duy nhất biết `--ra` trỏ vào `runs/<tên>` nên cây cha đúng là `runs/`. Một
+    lần đặt mặc định `True` đã làm đỏ `test_khong_co_so_han_muc_thi_tra_None`, vì nó truyền
+    `tmp_path` và cây cha của `tmp_path` chứa hiện vật của phép kiểm khác. Đó là một **rò thật**,
+    không phải một phép kiểm cũ cần sửa, nên mặc định giữ hẹp.
+    Bản trước chỉ quét `goc`, tức đúng thư mục của ma trận **đang chạy**, và một ma trận mới mở
+    thư mục rỗng nên cửa luôn trả `None` và nói `KHONG BIET` ở đầu mỗi ma trận. Đo được: một bản
+    ghi mang `resets_at = 16/11 05:40` **đã tồn tại từ 01:41:34** ở `runs/v17-kiem-v19`, tức
+    harness biết giờ đóng cửa sổ ba tiếng hai mươi phút trước khi nó đóng, và nó biết ở một thư
+    mục khác. Mọi ma trận ghi vào `runs/<tên>`, nên cây cha là `runs/`.
+
+    **Bản vá này nhỏ hơn vẻ ngoài, nói rõ:** nó **không** cứu được run nào trong ba run chết ngày
+    16/11, vì cả ba khởi động khi cửa sổ còn 38,5 tới 66,6 phút, đều trên `PHUT_MOI_RUN`. Chúng
+    chết vì hạn mức cạn **trong khi cửa sổ còn 39 phút**, một kiểu chết cửa này không mô hình hoá.
+    """
+    cay = goc.parent if (rong and goc.parent != goc) else goc
+    moi: tuple[float, float] | None = None
+    for f in cay.rglob("han_muc.jsonl"):
+        try:
+            dong = f.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for d in dong:
+            try:
+                x = json.loads(d)
+            except json.JSONDecodeError:
+                continue
+            if x.get("loai") != "five_hour":
+                continue
+            ra, gl = x.get("resets_at"), x.get("ghi_luc")
+            if not isinstance(ra, (int, float)) or not isinstance(gl, (int, float)):
+                continue
+            if moi is None or gl > moi[0]:
+                moi = (float(gl), float(ra))
+    return None if moi is None else moi[1]
+
 
 def don_kho_cu(thu_muc: Path) -> list[str]:
     """Dọn hiện vật của lượt hỏng trước khi chạy lại một ô: xoá kho bằng chứng, dời sổ tool call
@@ -658,9 +1091,13 @@ def don_kho_cu(thu_muc: Path) -> list[str]:
     ghi tiếp vào cùng kho đó, nên `requests`, `request_lap`, `giay_lang`, `reference_requests` của
     ô đó gộp hai lượt. Đo được trên hai ô thật cùng ngày: `dong_truoc_run` ra **73** và **3**.
 
-    **Không mất gì.** Hàm chỉ được gọi ở nhánh **chạy lại**, tức `doc_lai` đã từ chối thư mục này,
-    tức `run.json` của nó không mang một mã kết cục hợp lệ. Một ô như vậy không có số đo nào vào
-    bảng, nên kho của nó cũng không ai đọc.
+    **"Không mất gì" chỉ đúng cho KHO BẰNG CHỨNG, sửa 13/11/2026.** Bản trước của đoạn này viết
+    rằng hàm không làm mất gì, vì một ô bị `doc_lai` từ chối thì không có số đo nào vào bảng nên
+    kho của nó không ai đọc. Câu đó đúng cho **bảng** và sai cho **khám nghiệm**: lượt chết vẫn
+    kịp ghi finding, báo cáo, sổ hạn mức và chi phí của chính nó, và lượt chạy lại xoá sạch chúng.
+    Đo được ngày 13/11/2026 trên `runs/v15-vampi/vampi-full_v16-co_lo_hong/lan-1`: **11,30 usd**
+    và **12 finding** biến mất khỏi bản ghi khi lượt mới khởi động. Nên tập `KHAM_NGHIEM` cũng
+    được **dời** chứ xoá. Xem mục 370 `DECISIONS.md`.
 
     **Sổ tool call và transcript thì DỜI chứ xoá, sửa 07/10/2026.** Bản đầu của docstring này viết
     rằng hai file đó "vốn **đã** bị ghi đè từ trước", và câu đó **sai**: sổ ghi nối, nên chạy lại là
@@ -685,7 +1122,7 @@ def don_kho_cu(thu_muc: Path) -> list[str]:
         if f.exists():
             f.unlink()
             da_xoa.append(ten)
-    for ten in LUOT_TRUOC:
+    for ten in LUOT_TRUOC + KHAM_NGHIEM:
         f = thu_muc / ten
         if not f.exists():
             continue
@@ -710,6 +1147,8 @@ def chay_ma_tran(
     tiep_tuc: bool = False,
     doc_lai: Callable[[OMaTran, Path], MotLan | None] | None = None,
     dung_sau_hong_lien_tiep: int = DUNG_SAU_HONG_LIEN_TIEP,
+    xoay_vong: bool = False,
+    con_cua_so: Callable[[], tuple[bool, str]] | None = None,
 ) -> list[KetQuaO]:
     """Chạy cả ma trận, gộp, và ghi ra đĩa **sau mỗi lần**.
 
@@ -721,9 +1160,33 @@ def chay_ma_tran(
     2. **Ghi ra đĩa sau mỗi lần**, không đợi hết ma trận. Cùng lý lẽ với
        `agent.record.RunRecord.add_finding`
 
-    Lặp xong một ô mới sang ô sau, chứ không xoay vòng giữa các ô. Lý do là chuyện của phép đo:
-    `scripts/dung_lai_moi_truong.sh` dựng lại môi trường giữa các lần chạy, và một ô là một cấu
-    hình trên một bản mục tiêu, nên lặp liền nhau giữ số lần dựng lại ở mức nhỏ nhất.
+    **Thứ tự chạy, và `xoay_vong` thêm 19/10/2026 sau một số đo.** Mặc định vẫn là lặp xong một
+    ô mới sang ô sau, vì `scripts/dung_lai_moi_truong.sh` dựng lại môi trường giữa các lần chạy
+    và lặp liền nhau giữ số lần dựng lại ở mức nhỏ nhất. Đó là một lý lẽ **chi phí**.
+
+    Cái nó đổi lấy thì đo được, và nó lớn hơn tôi tưởng. Ngày 19/10/2026 hai ô của
+    `runs/v6-vampi` hoá ra là **cùng một cấu hình**, cùng `prompt_sha256` cùng `code_sha256` và
+    cùng sổ tool, vì một tool không được cắm vào đường sản phẩm. Nên mọi hiệu số giữa chúng là
+    nhiễu thuần, và nó không nhỏ:
+
+    | chỉ số | ô chạy trước | ô chạy sau | hiệu | t |
+    |---|---|---|---|---|
+    | `tool_calls` | 230,0 ± 8,0 | 179,7 ± 15,2 | -21,9 phần trăm | -5,08 |
+    | `subagent_turns` | 367,7 ± 26,8 | 260,3 ± 39,3 | -29,2 phần trăm | -3,91 |
+    | `cost_usd` | 14,06 ± 1,59 | 10,68 ± 1,36 | -24,0 phần trăm | -2,80 |
+    | mức chặt | 9,00 ± 1,00 | 9,00 ± 1,00 | 0 | 0 |
+
+    Ô trước chạy 09:00 tới 10:00, ô sau 10:46 tới 12:05. Nên **thứ tự ô lẫn với thời điểm**, và
+    một hiệu số 22 phần trăm ở `tool_calls` với `t = -5,08` là thứ mọi phép so chi phí của
+    chương 5 đang đứng trên. Điểm chấm thì **không** động, nên confound này ăn vào các cột công
+    sức chứ vào các cột điểm.
+
+    `xoay_vong=True` đảo hai vòng lặp: vòng ngoài là **lần lặp**, vòng trong là **ô**. Nên lần 1
+    của mọi ô chạy gần nhau, và thứ tự ô không còn trùng với trục thời gian.
+
+    **Đánh đổi phải khai:** số lần dựng lại môi trường không đổi (vẫn mỗi lần lặp một lần), nhưng
+    thứ tự dựng lại đảo qua lại giữa các app nếu ma trận có nhiều app, nên với crAPI thì nó cộng
+    vài phút mỗi lần đổi. Mặc định giữ `False` để không đổi im lặng phép đo của các lượt đã chạy.
 
     **`tiep_tuc` cộng `doc_lai`, thêm 06/10/2026 tối.** Chạy lại một ma trận đã dở thì bỏ qua những
     lần `doc_lai` đọc được kết quả. Vì sao cần: một lượt đầy đủ tính ra **10,4 giờ** và **0,50 hạn
@@ -734,49 +1197,99 @@ def chay_ma_tran(
 
     **`dung_sau_hong_lien_tiep`** dừng cả ma trận khi hỏng liên tiếp, xem hằng cùng tên.
     """
+    if xoay_vong and dung_mot_lan_moi_o:
+        # **Hai cờ này cộng lại thì ô này chạy trên dữ liệu ô kia để lại.** `can_dung_muc_tieu`
+        # cài `mot_lan_moi_o` bằng `lan == 1`, nên khi xoay vòng thì lần 1 của **mọi** ô dựng lại,
+        # rồi lần 2 của ô đầu chạy ngay sau lần 1 của ô cuối mà **không** dựng lại. Cờ
+        # `dung_mot_lan_moi_o` tự khai đánh đổi của nó là "các lần lặp của MỘT ô không còn độc
+        # lập", còn chỗ này tệ hơn một bậc: nó làm các **ô** không còn độc lập, và lúc đó hiệu số
+        # giữa hai ô, tức đúng thứ cả ma trận tồn tại để đo, lẫn với thứ tự chạy.
+        raise ValueError(
+            "khong dung duoc `xoay_vong` cung `dung_mot_lan_moi_o`: xoay vong lam lan 2 cua o dau "
+            "chay ngay sau lan 1 cua o cuoi ma khong dung lai muc tieu, nen o nay cham du lieu o "
+            "kia de lai va hieu so giua hai o lan voi thu tu chay"
+        )
     d = Path(thu_muc)
     d.mkdir(parents=True, exist_ok=True)
-    ra: list[KetQuaO] = []
     hong_lien_tiep = 0
     dung_som = False
-    for o in o_list:
-        lan: list[MotLan] = []
-        hong: list[str] = []
-        for i in range(1, so_lan + 1):
-            if dung_som:
-                break
-            duong = d / o.ten.replace("/", "-") / f"lan-{i}"
-            cu = doc_lai(o, duong) if (tiep_tuc and doc_lai is not None) else None
-            if cu is not None:
-                lan.append(cu)
-                hong_lien_tiep = 0
-            else:
-                # Chạy lại một ô mà `doc_lai` đã từ chối. Kho bằng chứng còn sót của lượt hỏng
-                # phải đi trước khi lượt mới ghi dòng đầu tiên, xem `don_kho_cu`.
-                if duong.exists():
-                    don_kho_cu(duong)
-                try:
-                    lan.append(chay_mot_lan(o, i, duong))
-                    hong_lien_tiep = 0
-                except Exception as exc:
-                    hong.append(f"{o.ten} lần {i}: {type(exc).__name__}: {exc}")
-                    hong_lien_tiep += 1
-                    if dung_sau_hong_lien_tiep and hong_lien_tiep >= dung_sau_hong_lien_tiep:
-                        hong.append(
-                            f"DUNG SOM: {hong_lien_tiep} lần hỏng liên tiếp, bỏ các ô còn lại. "
-                            f"Hỏng liên tiếp gần như luôn là hạn mức cạn hoặc mục tiêu chết, và "
-                            f"chạy tiếp không tạo thêm dữ liệu nào. Chạy lại bằng `--tiep-tuc` để "
-                            f"giữ những lần đã xong"
-                        )
-                        dung_som = True
-            # Ghi sau **mỗi** lần, kể cả lần hỏng.
-            tam = [*ra, tong_hop_o(o, lan, hong, dung_mot_lan_moi_o=dung_mot_lan_moi_o)]
-            (d / "ma_tran.json").write_text(
-                json.dumps(_ra_json(tam), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
-            )
-        ra.append(tong_hop_o(o, lan, hong, dung_mot_lan_moi_o=dung_mot_lan_moi_o))
+    # Gom hai thứ tự vào **một** danh sách cặp, thay vì hai vòng lặp lồng nhau. Nhờ vậy phần thân
+    # chỉ có một bản, nên hai chế độ không thể lệch hành vi ở chỗ nào khác ngoài thứ tự.
+    thu_tu = (
+        [(o, i) for i in range(1, so_lan + 1) for o in o_list]
+        if xoay_vong
+        else [(o, i) for o in o_list for i in range(1, so_lan + 1)]
+    )
+    lan_cua: dict[str, list[MotLan]] = {o.ten: [] for o in o_list}
+    hong_cua: dict[str, list[str]] = {o.ten: [] for o in o_list}
+
+    def _gop() -> list[KetQuaO]:
+        return [
+            tong_hop_o(o, lan_cua[o.ten], hong_cua[o.ten], dung_mot_lan_moi_o=dung_mot_lan_moi_o)
+            for o in o_list
+            if lan_cua[o.ten] or hong_cua[o.ten]
+        ]
+
+    for o, i in thu_tu:
+        lan, hong = lan_cua[o.ten], hong_cua[o.ten]
         if dung_som:
             break
+        duong = d / o.ten.replace("/", "-") / f"lan-{i}"
+        cu = doc_lai(o, duong) if (tiep_tuc and doc_lai is not None) else None
+        if cu is not None:
+            lan.append(cu)
+            hong_lien_tiep = 0
+        else:
+            # Chạy lại một ô mà `doc_lai` đã từ chối. Kho bằng chứng còn sót của lượt hỏng
+            # phải đi trước khi lượt mới ghi dòng đầu tiên, xem `don_kho_cu`.
+            # Cửa chặn trước khi đốt tiền: một run mà cửa sổ năm giờ không chứa nổi sẽ chết
+            # giữa đường và không để lại số đo nào. Xem `con_du_cua_so` và mục 371.
+            if con_cua_so is not None:
+                du, ly_do = con_cua_so()
+                if not du:
+                    hong.append(
+                        f"DUNG SOM: không đủ cửa sổ cho {o.ten} lần {i}, nên KHÔNG khởi động "
+                        f"nó. {ly_do}. Chạy lại bằng `--tiep-tuc` sau khi cửa sổ mở lại"
+                    )
+                    dung_som = True
+                    break
+            if duong.exists():
+                don_kho_cu(duong)
+            try:
+                lan.append(chay_mot_lan(o, i, duong))
+                hong_lien_tiep = 0
+            except Exception as exc:
+                hong.append(f"{o.ten} lần {i}: {type(exc).__name__}: {exc}")
+                hong_lien_tiep += 1
+                if dung_sau_hong_lien_tiep and hong_lien_tiep >= dung_sau_hong_lien_tiep:
+                    hong.append(
+                        f"DUNG SOM: {hong_lien_tiep} lần hỏng liên tiếp, bỏ các ô còn lại. "
+                        f"Hỏng liên tiếp gần như luôn là hạn mức cạn hoặc mục tiêu chết, và "
+                        f"chạy tiếp không tạo thêm dữ liệu nào. Chạy lại bằng `--tiep-tuc` để "
+                        f"giữ những lần đã xong"
+                    )
+                    dung_som = True
+        # Ghi sau **mỗi** lần, kể cả lần hỏng.
+        #
+        # **Ghi CẢ HAI file, không chỉ `.json`.** Sửa 12/10/2026. Bản trước ghi `.json` ở đây và
+        # `.md` **chỉ một lần ở cuối**, nên một lượt bị dừng bằng tín hiệu để lại hai file
+        # **ngược nhau**: `.json` tươi với số thật, `.md` đứng ở bản của lượt trước.
+        #
+        # Đo được hậu quả, và nó không nhỏ: sau khi dừng nửa crAPI của E4,
+        # `runs/e4-crapi/ma_tran.md` ghi `n=0` cùng `4 lần hỏng` trong khi `ma_tran.json` ghi
+        # `n=1` với `chat_so_khop` 9,0. Một lượt đánh giá checkpoint bằng agent context sạch
+        # ngày đó đọc `.md` rồi kết luận ô này không có gì, và nó **củng cố** cho một lệnh
+        # `rm -rf` đã lạc hậu trong `SESSION.md`. Hai thứ cộng lại là một đường xoá mất một run
+        # `done` trị giá 27,85 usd trên một tập giữ kín chỉ chạy được một lần.
+        #
+        # Giá phải trả: `bang()` chạy thêm một lần mỗi lần lặp. Nó là một hàm thuần trên dữ liệu
+        # đã gộp, đo được dưới 10 mili giây, so với 25 tới 64 phút của một lần lặp.
+        tam = _gop()
+        (d / "ma_tran.json").write_text(
+            json.dumps(_ra_json(tam), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
+        (d / "ma_tran.md").write_text(bang(tam) + "\n", encoding="utf-8")
+    ra = _gop()
     (d / "ma_tran.json").write_text(
         json.dumps(_ra_json(ra), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
     )
@@ -787,11 +1300,15 @@ def chay_ma_tran(
 # phần lái thật, nằm dưới phần thuần ở trên
 
 
-DANH_SACH_SPEC = {
-    "vampi": "targets/vampi/openapi3.yml",
-    "crapi": "targets/crapi/crapi-openapi-spec.json",
-    "expensr": "targets/expensr/openapi3.json",
-}
+# **Nhập từ `eval/cham.py` chứ khai lại**, sửa 19/10/2026. Trước hôm nay đây là một bản sao gõ tay
+# ba dòng, và nó **đã lệch**: `dvrestaurant` đăng ký ngày 18/10/2026 vào `eval/cham.DANH_SACH_SPEC`
+# mà bản sao này không có, nên `--app dvrestaurant` bị argparse từ chối trong khi bộ chấm đã biết
+# app đó. Đúng hình dạng "một luật ở hai nơi là một luật sẽ lệch" mà repo này gặp nhiều lần.
+#
+# **Nó KHÔNG phải trục app của ma trận chương 5.** Hai thứ đó trước hôm nay tình cờ bằng nhau, và
+# chính chỗ tình cờ ấy là lý do phải tách: thêm một app chạy được sẽ âm thầm đổi con số 30, 18 và
+# 60 của mục 5.3, tức đổi nội dung luận văn. Trục chương 5 khai tường minh ở `APP_CHUONG5`.
+DANH_SACH_SPEC = _DANH_SACH_SPEC_CHAM
 
 
 def can_dung_muc_tieu(bat: bool, mot_lan_moi_o: bool, lan: int) -> bool:
@@ -892,6 +1409,23 @@ def ha_muc_tieu(app_list: Sequence[str], *, goc: Path, bat: bool) -> dict[str, s
     return ra
 
 
+def kiem_dap_an_truoc(app_list: Sequence[str], *, goc: Path) -> None:
+    """Đọc và kiểm đáp án của mọi app **trước** lần chạy đầu tiên. Sai thì ném ngay.
+
+    Thêm 09/11/2026 sau một lượt review context sạch. `cham_tu_thu_muc` đọc đáp án ở mỗi lần, mà
+    `doc_lai_neu_xong` coi mọi ngoại lệ ở đó là "chưa xong" rồi chạy lại. Nên một khuôn
+    `be_mat_ngoai_dac_ta` điền sai, chạy với `--tiep-tuc`, là **chạy lại mọi run thật đã xong**.
+    Ném ở đây thì hỏng trước khi tốn một lượt nào.
+    """
+    from eval.be_mat import doc_be_mat_dap_an
+    from tools.ground_truth import load_and_validate
+
+    for app in app_list:
+        gt = goc / "targets" / app / "ground_truth.json"
+        load_and_validate(gt, _dac_ta(app, goc))
+        doc_be_mat_dap_an(gt, _dac_ta(app, goc))
+
+
 def _dac_ta(app: str, goc: Path) -> Path:
     return goc / DANH_SACH_SPEC[app]
 
@@ -962,7 +1496,14 @@ def chay_bang_cli(
     script = script_theo_app.get(o.app)
     if script:
         lenh += ["--script", str(goc / script)]
-    r = subprocess.run(lenh, cwd=goc, capture_output=True, text=True)
+    # Bộ canh mục tiêu của `agent/canh_muc_tieu.py` cần tên container để khởi động lại khi mục tiêu
+    # treo. Chỉ khai cho app mà `scripts/dung_muc_tieu.sh` tự dựng container riêng.
+    import os
+
+    moi_truong = dict(os.environ)
+    if dung_muc_tieu and o.app in APP_CO_CONTAINER_RIENG:
+        moi_truong["API_AGENT_MUC_TIEU_CONTAINER"] = f"api-agent-matran-{o.app}"
+    r = subprocess.run(lenh, cwd=goc, capture_output=True, text=True, env=moi_truong)
     # Mã thoát khác 0 **không** đồng nghĩa run hỏng. `agent/cli.py` khai
     # `MA_THOAT = {"done": 0, "budget": 2, "max_turns": 4, "refusal": 3}`, và `budget` là một kết
     # cục **được thiết kế**: `docs/PLAN.md` nói đề cương mục 5.2 đo "số phát hiện đạt được dưới
@@ -1041,8 +1582,218 @@ def cham_tu_thu_muc(o: OMaTran, thu_muc: Path, *, goc: Path) -> MotLan:
         skills=_skills_cua_meta(run),
         # Lý do dừng, để một ô ma trận gộp một lần chạy bị cắt vẫn mang cảnh báo của nó.
         stop_reason=str(run.get("stop_reason")) if run.get("stop_reason") else None,
+        # Kho bằng chứng, để khoá bề mặt lấy từ request thật chứ từ chuỗi agent khai.
+        kho_bang_chung=thu_muc / "evidence.sqlite",
     )
-    return mot_lan_tu_run_json(run, cham, gt_sha256=_van_tay_dap_an(gt_path))
+    _ghi_diem_mu(thu_muc)
+    _ghi_vi_sao_truot(thu_muc, o, gt_path=gt_path, spec_path=_dac_ta(o.app, goc))
+    _ghi_dung_cong_cu(thu_muc, o, spec_path=_dac_ta(o.app, goc))
+    _ghi_mo_rong_cung_ho(thu_muc, o, spec_path=_dac_ta(o.app, goc), gt_path=gt_path)
+    _ghi_skill_toi_chuyen_gia(thu_muc)
+    _ghi_oracle_chenh_lech(thu_muc)
+    return mot_lan_tu_run_json(
+        run,
+        cham,
+        gt_sha256=_van_tay_dap_an(gt_path),
+        muc_tieu_chet=_do_muc_tieu_chet(thu_muc),
+    )
+
+
+def _do_muc_tieu_chet(thu_muc: Path) -> KetQuaMucTieuChet | None:
+    """Phép đo của `eval/muc_tieu_chet.py` trên một thư mục run. `None` khi không có kho bằng chứng.
+
+    Đọc trên bản chép, không chạm hiện vật, xem `doc_tu_run`.
+
+    **Không ném, kể cả khi kho hỏng.** Hàm này chạy trong `cham_tu_thu_muc`, mà `doc_lai_neu_xong`
+    coi mọi ngoại lệ ở đó là "chưa xong" và **chạy lại** lần đó, tức tốn hạn mức cho một lần đã
+    xong chỉ vì một phép đo phụ đọc không được. `tests/test_ma_tran.py::TestDonKhoCuTruocKhiChayLai`
+    bắt đúng chuyện này ở bản đầu, với một kho chỉ có bảng `requests`.
+    """
+    if not (thu_muc / "evidence.sqlite").exists():
+        return None
+    try:
+        return do_muc_tieu_chet(doc_tu_run(thu_muc))
+    except (sqlite3.Error, OSError, ValueError):
+        return None
+
+
+def _ghi_diem_mu(thu_muc: Path) -> None:
+    """Ghi `diem_mu.json` vào thư mục run, ngay sau khi chấm. Offline, 0 hạn mức.
+
+    **Vì sao, đo được 18/10/2026.** `eval/chan_doan.py::quet_diem_mu` đã tồn tại từ 07/10/2026 và nó
+    đếm đúng những thứ cần để trả lời câu *"vì sao dòng đáp án này trượt"*: agent có gửi email dài
+    hay không, có nhắc biểu thức chính quy hay không, có cầm JWT thô hay không, có lệnh shell nào
+    thử khoá ký hay không, có request nào bị chặn vì `Authorization` hay không.
+
+    Phiên 13/10/2026 soi ba run demo và **không chạy nó**, nên bản ghi của phiên đó khai hai câu sai
+    về `vampi-09`: nói không ai đi đường đoán khoá offline trong khi `lan-3` đi đúng đường đó, và
+    nói proxy đã chặn token tự ký trong khi **0** request bị chặn ở cả ba run. Công cụ có sẵn, không
+    ai chạy. Đó là chỗ hỏng về **quy trình**, và nó không tự sửa bằng cách nhắc nhau cẩn thận hơn.
+
+    Nên bộ dò chuyển từ *một lệnh phải nhớ gõ* sang *một hiện vật của run*. Đặt ở đây chứ ở
+    `agent/runner.py` vì `eval/` nằm ngoài vân tay `code_sha256`, nên thêm nó **không** làm các run
+    đã có mất tính so sánh. Đổi lại nó chỉ phủ run sinh ra từ ma trận, không phủ `python -m agent
+    run` gọi tay. Đó là chỗ hở còn lại, và nó đáng ghi hơn là đáng lấp bằng một lần chạm vùng
+    đóng băng.
+
+    **Không ném.** Một bộ dò hỏng không được phép làm hỏng một lượt đo đã trả hạn mức, cùng lý lẽ
+    với `_van_tay_dap_an`. Lỗi đi vào chính file đó để nó không mất.
+    """
+    try:
+        from eval.chan_doan import quet_diem_mu
+
+        d = {k: v for k, v in quet_diem_mu(thu_muc).__dict__.items()}
+        (thu_muc / "diem_mu.json").write_text(
+            json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
+    except Exception as exc:
+        with contextlib.suppress(OSError):
+            (thu_muc / "diem_mu.json").write_text(
+                json.dumps({"loi": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+
+
+def _ghi_vi_sao_truot(thu_muc: Path, o: OMaTran, *, gt_path: Path, spec_path: Path) -> None:
+    """Ghi `vi_sao_truot.json` vào thư mục run, ngay sau khi chấm. Offline, 0 hạn mức.
+
+    **Cùng lý do với `_ghi_diem_mu`, và cùng một bài học.** `eval/cham.py` đã cho `khong_bao_gio`,
+    tức danh sách dòng trượt sạch, từ 07/10/2026. Nhưng câu *"vì sao dòng đó trượt"* vẫn phải đọc
+    bằng mắt, và phiên 13/10/2026 đọc bằng mắt rồi ghi **hai câu sai** về `vampi-09`, cả hai lệch về
+    phía một chẩn đoán gọn gàng hơn sự thật.
+
+    Nên nó chuyển từ *một lệnh phải nhớ gõ* sang *một hiện vật của run*. Đặt ở `eval/` nên nằm ngoài
+    vân tay `code_sha256`, tức thêm nó **không** làm các run đã có mất tính so sánh. Chỗ hở còn lại
+    giống hệt `_ghi_diem_mu`: nó chỉ phủ run sinh ra từ ma trận, không phủ `python -m agent run` gọi
+    tay.
+
+    **Một luật đi kèm, về tập giữ kín.** File này phân loại dòng trượt, tức nó là thứ dùng để
+    **sửa** prompt và skill. Đọc nó trên một app giữ kín là một lần nhìn, và mọi sửa sinh ra từ lần
+    nhìn đó là sửa **đã nhiễm**, không được đo lại bằng chính app ấy. Công cụ vẫn ghi file, vì chặn
+    việc ghi không chặn được việc đọc, và một hiện vật có mặt thì chuyện ai đọc nó khi nào còn tra
+    được.
+
+    Bọc `try` như `_ghi_diem_mu` và cùng lý do: một ma trận đã chạy mười mấy giờ không được chết vì
+    phép đo phụ của chính nó.
+    """
+    try:
+        from eval.vi_sao_truot import vi_sao_truot
+
+        kq = vi_sao_truot(thu_muc, app=o.app, ban=o.ban, gt_path=gt_path, spec_path=spec_path)
+        (thu_muc / "vi_sao_truot.json").write_text(
+            json.dumps(kq.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
+    except Exception as exc:
+        with contextlib.suppress(OSError):
+            (thu_muc / "vi_sao_truot.json").write_text(
+                json.dumps({"loi": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+
+
+def _ghi_dung_cong_cu(thu_muc: Path, o: OMaTran, *, spec_path: Path) -> None:
+    """Ghi `dung_cong_cu.json` vào thư mục run. Offline, 0 hạn mức.
+
+    Hiện vật thứ ba cạnh `diem_mu.json` và `vi_sao_truot.json`, cùng một lý do: một tiêu chí chỉ
+    có hiệu lực khi nó là **một con số nằm sẵn trong thư mục run**, chứ một lệnh ai cũng phải nhớ
+    gõ. Phiên 13/10/2026 đã chứng minh chiều còn lại.
+
+    Tiêu chí mà nó đo là tiêu chí người học đặt ngày 18/10/2026: dùng công cụ quét **sau khi** đã
+    có suy luận về một endpoint thì tính là suy luận, còn thấy input nào cũng quét thì không. Xem
+    `eval/dung_cong_cu.py` cho phép phân biệt và chỗ yếu của nó.
+    """
+    try:
+        from eval.dung_cong_cu import dung_cong_cu
+
+        kq = dung_cong_cu(thu_muc, app=o.app, spec_path=spec_path)
+        (thu_muc / "dung_cong_cu.json").write_text(
+            json.dumps(kq.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
+    except Exception as exc:
+        with contextlib.suppress(OSError):
+            (thu_muc / "dung_cong_cu.json").write_text(
+                json.dumps({"loi": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+
+
+def _ghi_skill_toi_chuyen_gia(thu_muc: Path) -> None:
+    """Ghi `skill_toi_chuyen_gia.json` vào thư mục run. Offline, 0 hạn mức.
+
+    Hiện vật thứ năm cạnh `diem_mu.json`, `vi_sao_truot.json`, `dung_cong_cu.json` và
+    `mo_rong_cung_ho.json`, cùng một lý do: một phép đo chỉ có hiệu lực khi nó là một con số nằm
+    sẵn trong thư mục run chứ một lệnh ai cũng phải nhớ gõ.
+
+    **Vì sao nó phải tồn tại, mục 319 `DECISIONS.md`.** `KetQuaCham.lop_khong_day` đọc skill của
+    **cấu hình**, nên nó im lặng ở ca `full_v8` lần 2 và lần 3, nơi agent gốc không bung `be_mat`
+    và ba lớp của chuyên gia đó không tới một agent nào có việc đi dò. Thiếu hiện vật này thì câu
+    "đã dạy mà agent vẫn trượt" được nói ra trong khi sự thật khác.
+
+    Không ném, cùng lý lẽ với `_ghi_mo_rong_cung_ho`: một hiện vật phụ không được làm hỏng một lượt
+    chấm đã trả tiền.
+    """
+    try:
+        from eval.skill_toi_chuyen_gia import doc_tu_run
+
+        kq = doc_tu_run(thu_muc)
+        if kq is None:
+            return
+        (thu_muc / "skill_toi_chuyen_gia.json").write_text(
+            json.dumps(kq.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
+    except Exception as exc:
+        print(f"  (khong ghi duoc skill_toi_chuyen_gia.json: {type(exc).__name__}: {exc})")
+
+
+def _ghi_oracle_chenh_lech(thu_muc: Path) -> None:
+    """Ghi `oracle_chenh_lech.json` vào thư mục run. Offline, 0 hạn mức.
+
+    Hiện vật thứ sáu, cùng lý do với năm cái trước: một phép đo chỉ có hiệu lực khi nó là một con
+    số nằm sẵn trong thư mục run chứ một lệnh ai cũng phải nhớ gõ.
+
+    **Vì sao nó phải tồn tại, mục 324 `DECISIONS.md`.** `eval/vi_sao_truot.py` tự khai từ
+    18/10/2026 rằng nhãn `cham_khong_nop` gộp "agent không nghĩ tới" với "agent nghĩ tới rồi cố ý
+    không nộp". Thước này tách chúng bằng máy, không dùng đáp án, và nó còn tách thêm một nhóm thứ
+    ba đo được trên **44 trên 103** run: agent đã thấy từ 2 tới 5 lớp kết cục phân biệt được của
+    một operation mà **chưa** có cặp đối chứng đổi đúng một trường, tức đúng thứ
+    `tools/finding.py:585` đòi mới cho `verdict="phan_quyet"`.
+
+    Không ném, cùng lý lẽ với `_ghi_skill_toi_chuyen_gia`: một hiện vật phụ không được làm hỏng một
+    lượt chấm đã trả tiền.
+    """
+    try:
+        from eval.oracle_chenh_lech import doc_tu_run as _doc_oracle
+
+        kq = _doc_oracle(thu_muc)
+        if kq is None:
+            return
+        (thu_muc / "oracle_chenh_lech.json").write_text(
+            json.dumps(kq.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
+    except Exception as exc:
+        print(f"  (khong ghi duoc oracle_chenh_lech.json: {type(exc).__name__}: {exc})")
+
+
+def _ghi_mo_rong_cung_ho(thu_muc: Path, o: OMaTran, *, spec_path: Path, gt_path: Path) -> None:
+    """Ghi `mo_rong_cung_ho.json` vào thư mục run. Offline, 0 hạn mức.
+
+    Hiện vật thứ tư cạnh `diem_mu.json`, `vi_sao_truot.json` và `dung_cong_cu.json`, cùng một lý do:
+    mục `[ĐỀ XUẤT]` 18/10/2026 tự ghi luật *"đo trước, sửa sau"*, và một phép đo chỉ có hiệu lực khi
+    nó là một con số nằm sẵn trong thư mục run chứ một lệnh ai cũng phải nhớ gõ.
+    """
+    try:
+        from eval.mo_rong_cung_ho import mo_rong_cung_ho
+
+        kq = mo_rong_cung_ho(thu_muc, app=o.app, spec_path=spec_path, gt_path=gt_path)
+        (thu_muc / "mo_rong_cung_ho.json").write_text(
+            json.dumps(kq.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
+    except Exception as exc:
+        with contextlib.suppress(OSError):
+            (thu_muc / "mo_rong_cung_ho.json").write_text(
+                json.dumps({"loi": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
 
 
 def _van_tay_dap_an(gt_path: Path) -> str | None:
@@ -1072,7 +1823,11 @@ def _skills_cua_meta(run: dict[str, Any]) -> tuple[str, ...] | None:
 
 
 def mot_lan_tu_run_json(
-    run: dict[str, Any], cham: KetQuaCham, *, gt_sha256: str | None = None
+    run: dict[str, Any],
+    cham: KetQuaCham,
+    *,
+    gt_sha256: str | None = None,
+    muc_tieu_chet: KetQuaMucTieuChet | None = None,
 ) -> MotLan:
     """Ánh xạ `run.json` đã đọc thành một `MotLan`.
 
@@ -1095,6 +1850,11 @@ def mot_lan_tu_run_json(
     # `ty_le_hoan_tat` bằng 0,67 nghĩa là một trong ba lần dùng hết ngân sách, và chuyện đó phải
     # đọc được từ bảng chứ phải mở từng `run.json`.
     so["ty_le_hoan_tat"] = 1 if run.get("complete") else 0
+    # Số lần bộ canh khởi động lại mục tiêu. Vắng khi bộ canh không bật, để bảng không in 0 cho một
+    # run không canh.
+    hoi_sinh = run.get("muc_tieu_hoi_sinh")
+    if isinstance(hoi_sinh, list):
+        so["so_lan_hoi_sinh"] = len(hoi_sinh)
     ma_code = (run.get("meta") or {}).get("code_sha256")
     return MotLan(
         cham=cham,
@@ -1107,6 +1867,7 @@ def mot_lan_tu_run_json(
         # lặng. Không lặp lại chỗ đó.
         meta_bat_bien=dict(run.get("meta") or {}),
         gt_sha256=gt_sha256,
+        muc_tieu_chet=muc_tieu_chet,
     )
 
 
@@ -1201,6 +1962,15 @@ def _main(argv: list[str]) -> int:
         "lan lap cua mot o khong con doc lap nen dao dong nho hon that. Ly do no ton tai: dung lai "
         "crAPI mat vai phut moi lan, va ma tran 36 run mat hang gio chi de dung lai",
     )
+    p.add_argument(
+        "--xoay-vong",
+        action="store_true",
+        dest="xoay_vong",
+        help="Vong ngoai la LAN LAP, vong trong la O. Mac dinh nguoc lai. Ly do co co nay, do "
+        "duoc 19/10/2026: hai o CUNG MOT CAU HINH chay cach nhau mot gio cho `tool_calls` lech "
+        "21,9 phan tram voi t=-5,08, vi thu tu o lan voi thoi diem. Diem cham thi khong dong. "
+        "Bat co nay khi phep so can cot cong suc",
+    )
     p.add_argument("--ra", required=True)
     # **Cổng tập giữ kín.** Thêm 11/10/2026 sau khi tôi tiêu một phần tập giữ kín, xem mục `[VỠ]`
     # cùng ngày trong `DECISIONS.md`.
@@ -1271,6 +2041,7 @@ def _main(argv: list[str]) -> int:
         time.sleep(5)
 
     goc = Path(__file__).resolve().parent.parent
+    kiem_dap_an_truoc(a.app, goc=goc)
     o_list = [OMaTran(app=app, cau_hinh=ch, ban=Ban(a.ban)) for app in a.app for ch in a.cau_hinh]
     dung_muc_tieu = not a.khong_dung_muc_tieu
     try:
@@ -1290,6 +2061,11 @@ def _main(argv: list[str]) -> int:
             tiep_tuc=a.tiep_tuc,
             doc_lai=doc_lai_neu_xong(goc),
             dung_sau_hong_lien_tiep=0 if a.khong_dung_som else DUNG_SAU_HONG_LIEN_TIEP,
+            xoay_vong=a.xoay_vong,
+            # Đọc lại sổ hạn mức **mỗi lần** chứ chộp một lần lúc mở: một run đang chạy ghi thêm
+            # bản ghi `five_hour`, nên giờ đóng cửa sổ tươi dần theo ma trận. Tắt cùng cờ với
+            # dừng sớm, vì cả hai là cùng một loại rào do hạn mức.
+            con_cua_so=(None if a.khong_dung_som else lambda: _con_du_cua_so_nao(Path(a.ra))),
         )
     finally:
         ha_muc_tieu(a.app, goc=goc, bat=dung_muc_tieu)
@@ -1310,12 +2086,24 @@ if __name__ == "__main__":
 
 # App nào **có** bản đã vá. crAPI không có, chốt 30/09/2026: vá nó đòi sửa mã của upstream ở nhiều
 # chỗ và nhóm chốt không làm. Đây là lý do mọi phép nhân "3 app nhân 2 bản" ra một con số **sai**.
-CO_BAN_DA_VA = {"vampi": True, "expensr": True, "crapi": False}
+#
+# `dvrestaurant` thêm 19/10/2026, cũng `False`: upstream chỉ có một bản, và các mục lỗ hổng của nó
+# bật tắt bằng `app/tests/vulns/` chứ bằng một cờ môi trường. `scripts/dung_muc_tieu.sh` đã từ chối
+# `--ban da_va` cho nó từ 18/10, nên dòng này chỉ làm phép đếm ô khớp với thứ kịch bản cho phép.
+CO_BAN_DA_VA = {"vampi": True, "expensr": True, "crapi": False, "dvrestaurant": False}
+
+# **Trục app của ma trận chương 5, khai tường minh.** Ba app, và đây là một con số của luận văn:
+# mục 5.3 nhân nó ra 30, 18 hay 60 tuỳ trục khác. Trước 19/10/2026 trục này không được khai, nó
+# **suy ra** từ `sorted(DANH_SACH_SPEC)`, tức từ danh sách app chạy được. Hai thứ đó khác nhau, và
+# chỗ tình cờ bằng nhau ấy là một cái bẫy: `dvrestaurant` là **tập giữ kín** đăng ký 18/10/2026 để
+# kiểm một cải thiện đã chứng minh trên tập phát triển, nó không phải một ô của mục 5.3. Để nó lọt
+# vào trục này thì mọi con số của mục 5.3 đổi mà không ai gõ một chữ nào.
+APP_CHUONG5 = ("crapi", "expensr", "vampi")
 
 
 def kich_co_ma_tran(
     cau_hinh: Sequence[str],
-    app: Sequence[str] = tuple(sorted(DANH_SACH_SPEC)),
+    app: Sequence[str] = APP_CHUONG5,
     ban: Sequence[Ban] = (Ban.CO_LO_HONG, Ban.DA_VA),
     so_lan: int = 3,
 ) -> tuple[int, str]:
@@ -1356,7 +2144,15 @@ def kich_co_ma_tran(
     bo = 0
     for a in app:
         for b in co_ban:
-            if b is Ban.DA_VA and not CO_BAN_DA_VA.get(a, True):
+            if a not in CO_BAN_DA_VA:
+                # **Ném chứ mặc định `True`.** Bản trước dùng `CO_BAN_DA_VA.get(a, True)`, và
+                # mặc định đó lệch về phía **đếm thêm ô**: một app mới chưa đăng ký sẽ được coi
+                # là có bản đã vá, nên công thức in ra một con số lớn hơn số ô chạy được thật.
+                # `dvrestaurant` đúng là app phơi ra chỗ này.
+                raise KeyError(
+                    f"app {a!r} chưa đăng ký trong CO_BAN_DA_VA, nên không đếm được ô bản đã vá"
+                )
+            if b is Ban.DA_VA and not CO_BAN_DA_VA[a]:
                 bo += len(cau_hinh) * so_lan
                 continue
             o += len(cau_hinh) * so_lan

@@ -119,8 +119,44 @@ Ghi một lần ở đây thay vì lặp trong từng file:
 
 - **GraphQL, WebSocket, gRPC.** Đầu vào của tool này là OpenAPI 3.x, tức REST. Ba giao thức
   kia chiếm phần lớn độ dài mấy file Strix và không dùng được ở đây
-- **Công cụ ngoài.** Strix gọi `arjun`, `sqlmap`, `ffuf` vì ảnh sandbox của nó là Kali đầy
-  đủ. Ảnh sandbox là `python:3.12-slim` cộng curl và jq, và đó là lựa chọn có chủ ý, xem
-  mục 23 của `docs/DIVERGENCE.md`
+- **Công cụ ngoài: từ 18/10/2026 thì KHÔNG còn cắt nữa, và một phần `tooling/` đã lấy lại.**
+  Ảnh sandbox đổi sang nền Kali nên `sqlmap`, `nuclei`, `ffuf`, `nmap`, `john`, `hashcat` và
+  `/usr/share/wordlists/` đều có. `PROGRESS.md:1420` từng bỏ trọn `tooling/` 13 file với lý do
+  *"mỗi file là cú pháp một binary không có trong ảnh slim"*, và lý do đó chết theo mục 23
+  `DIVERGENCE`.
+
+  **Lấy lại theo lớp, chứ dựng một skill công cụ riêng**, vì `prompts/experts.json` phân hoạch
+  skill theo lớp lỗ hổng: một skill công cụ riêng sẽ chỉ tới **một** chuyên gia, trong khi cả
+  bốn đều cần. Nên `tooling/sqlmap.md` vào `sql_injection.md`, `tooling/ffuf.md` vào
+  `inventory.md`, `tooling/nuclei.md` vào `misconfiguration.md`.
+
+  **Dữ kiện môi trường thì nằm ở mô tả tool `shell`**, tức bản tương đương `<environment>` của
+  Strix, `vendor/strix/strix/agents/prompts/system_prompt.jinja`. Đặt ở đó chứ một khối prompt
+  vì nó phải gắn đúng điều kiện: nó chỉ tới model khi tool `shell` thật sự tồn tại, còn một khối
+  thì có mặt cả ở cấu hình không có sandbox.
+
+  Chưa lấy: `tooling/nmap.md`, `naabu.md`, `subfinder.md` vì chúng là recon trên Internet mà mục
+  tiêu đã do đặc tả trao sẵn. `httpx.md`, `katana.md`, `semgrep.md`, `agent_browser.md` vì các
+  binary đó **không** có trong ảnh. Bốn thứ của ảnh Strix cố ý không có, xem đầu
+  `sandbox/Dockerfile`, và chỗ quan trọng nhất là `john --format=HMAC-SHA256` chạy được còn mode
+  JWT của hashcat thì không.
+
+  **Đã rà hết 12 file skill còn lại, 18/10/2026, và KHÔNG có gì phải lấy lại.** Món nợ ghi ở bản
+  trước của đoạn này **lớn hơn thực tế**, nên sửa lại cho đúng. Rà bằng:
+
+      grep -inE "sqlmap|ffuf|nuclei|nmap|arjun|dirsearch|jwt_tool|wordlist|hashcat|semgrep" \
+        vendor/strix/strix/skills/vulnerabilities/<file>.md
+
+  Trong 9 file nguồn của 12 skill đó, **đúng một** dòng nhắc công cụ: `idor.md:50`, nguyên văn
+  *"Find undocumented params with `arjun -u <url>`"*. `arjun` **không** có trong ảnh, và `ffuf` thay
+  được nó chỉ khi có một danh sách tên tham số, thứ `/usr/share/wordlists/` không có. Nên dòng đó
+  bị cắt **đúng**, và nó vẫn đúng sau khi ảnh đổi.
+
+  Cũng đã kiểm một gap khác, lần này là gap tri thức chứ công cụ: Strix có
+  `vulnerabilities/weak_password_detection.md` mà ta không có skill tương ứng. Đếm trên cả bốn file
+  đáp án: **không dòng nào** là về mật khẩu người dùng yếu hay mặc định. Bảy dòng gần nghĩa nhất đều
+  là giới hạn tần suất, thuộc `RESOURCE_CONSUMPTION`, hoặc khoá ký JWT, thuộc `BROKEN_AUTH`, và cả
+  hai lớp đã có skill. Nên đây là một gap **không** cần lấp, và nói ra kết quả rà cũng là một kết
+  quả.
 - **Ghép với lớp khác.** Chuỗi IDOR cộng CSRF cộng XSS nằm ngoài phạm vi API, và chúng làm
   `vuln_class` mất tính đóng, mà tính đóng là điều kiện để bộ chấm join được

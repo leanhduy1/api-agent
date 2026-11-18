@@ -241,6 +241,8 @@ def build_options(
     agents: dict[str, Any] | None = None,
     ghi_stderr: Callable[[str], None] | None = None,
     ghi_nen_context: Callable[[dict[str, Any]], None] | None = None,
+    chan_khi_dung: Callable[[], str | None] | None = None,
+    ghi_chuyen_gia: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Dựng **toàn bộ** tham số cho `ClaudeAgentOptions`.
 
@@ -428,6 +430,38 @@ def build_options(
         # nhận `PreCompactHookInput`. Khai `Any` rồi cast ở đúng một chỗ, chứ rải
         # `# type: ignore` lên cả khối.
         ra["hooks"] = {"PreCompact": [HookMatcher(hooks=[cast(Any, _hook)])]}
+    # **Hook `Stop`, cửa chốt, thêm 09/11/2026.** Xem `agent/cua_chot.py` cho lý do và chỗ học từ
+    # `finish_scan` của Strix. `Stop` chỉ nổ cho agent **gốc**, chuyên gia đi qua `SubagentStop`.
+    # Trả `decision="block"` kèm `reason` thì SDK cho model thêm một lượt với lời đó. Hàm
+    # `chan_khi_dung` tự giới hạn số lần chặn, nên hook không tự đếm.
+    if chan_khi_dung is not None:
+        from claude_agent_sdk.types import HookMatcher
+
+        async def _chot(_dau_vao: dict[str, Any], _cong_cu: Any, _ngu_canh: Any) -> dict[str, Any]:
+            # Không ném: một hook hỏng không được giết một run thật.
+            try:
+                tin = chan_khi_dung()
+            except Exception:
+                return {}
+            return {"decision": "block", "reason": tin} if tin else {}
+
+        ra.setdefault("hooks", {})["Stop"] = [HookMatcher(hooks=[cast(Any, _chot)])]
+    # **Hook `SubagentStart`, thêm 09/11/2026, mục 320 `DECISIONS.md`.** Harness cần biết **lúc
+    # đang chạy** chuyên gia nào đã được bung, để cửa chốt nêu được nhóm skill chưa tới agent nào.
+    # `subagents.json` chỉ dựng được **sau** run, từ `Turn`, nên nó không dùng được ở đây.
+    #
+    # `SubagentStart` của SDK cho thẳng `agent_type`, nên không phải suy từ đối số tool `Agent`.
+    # Hook thuần quan sát: luôn trả `{}`, không quyết định gì.
+    if ghi_chuyen_gia is not None:
+        from claude_agent_sdk.types import HookMatcher
+
+        async def _bung(dau_vao: dict[str, Any], _cong_cu: Any, _ngu_canh: Any) -> dict[str, Any]:
+            # Không ném: một hook hỏng không được giết một run thật.
+            with contextlib.suppress(Exception):
+                ghi_chuyen_gia(str(dau_vao.get("agent_type") or ""))
+            return {}
+
+        ra.setdefault("hooks", {})["SubagentStart"] = [HookMatcher(hooks=[cast(Any, _bung)])]
     return ra
 
 

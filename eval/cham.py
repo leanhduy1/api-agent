@@ -77,6 +77,13 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from eval.be_mat import (
+    doc_be_mat_dap_an,
+    doc_be_mat_that,
+    khoa_be_mat_cua_dong,
+    khoa_be_mat_cua_finding,
+    mau_theo_lop,
+)
 from eval.khoa_duoc import khoa_bieu_dien_duoc
 from tools.finding import CO_SO_DO_DUOC
 from tools.ground_truth import Entry, GroundTruth, load_and_validate
@@ -90,6 +97,9 @@ DANH_SACH_SPEC = {
     "vampi": "targets/vampi/openapi3.yml",
     "crapi": "targets/crapi/crapi-openapi-spec.json",
     "expensr": "targets/expensr/openapi3.json",
+    # Tập giữ kín thứ hai, đăng ký 18/10/2026. Đáp án 16 dòng viết từ mã nguồn và tài liệu tác giả,
+    # chưa chạy tool lần nào lên nó. Xem `ban_giao/docs/THEM_MUC_TIEU.md` cho bốn chỗ phải đăng ký.
+    "dvrestaurant": "targets/dvrestaurant/openapi.json",
 }
 
 KhoaChat = tuple[str, str, str | None]
@@ -204,6 +214,26 @@ class MucCham:
     # lớp mà `unknown_regions` của `targets/crapi/ground_truth.json` khai thẳng là không có dòng
     # nào. Gọi 8 cái đó là báo sai hạ độ chính xác của crAPI xuống 8 trên 26, tức 31 điểm.
     ngoai_dap_an_lop_trong: int
+    # Trong `ngoai_dap_an`, bao nhiêu khoá **chỉ** đến từ finding `de_xuat`, tức agent **tự khai**
+    # rằng nó chưa chứng minh được.
+    #
+    # **Vì sao cột này tồn tại, 19/10/2026.** Người học hỏi lại một con số tôi đã báo mà chưa mở
+    # một finding nào, và lượt đọc 17 finding ngoài đáp án của `runs/sau-kali` cho thấy
+    # `ngoai_dap_an` đo **ba** thứ, không thứ nào là tỷ lệ cảnh báo sai:
+    #
+    # 1. lỗ hổng **thật** mà đáp án không có dòng, 7 trên 17
+    # 2. cùng lỗ hổng, khác `operation_key`, 5 trên 17
+    # 3. finding `de_xuat` khai thẳng là chưa đóng, 5 trên 17
+    #
+    # Nhóm 3 là nhóm duy nhất tách được **thuần máy**, và nó là nhóm phải trừ ra trước mọi cách
+    # đọc khác: một finding `de_xuat` không phải một cảnh báo, nó là một nghi vấn được khai đúng
+    # như nó là, tức agent làm **đúng** thứ `prompts/blocks/closure.md` dặn.
+    #
+    # Nhóm 1 và nhóm 2 **không** tách được bằng máy, và `ngoai_dap_an - ngoai_dap_an_lop_trong` là
+    # cận trên của nhóm 2. Chúng đòi người đọc từng finding, và `bang()` nói ra điều đó.
+    #
+    # Xem mục `[VỠ]` ngày 19/10/2026 trong `DECISIONS.md`.
+    ngoai_chi_de_xuat: int
     canh_bao_sai: int
     mau_so: int
     mau_so_upstream: int
@@ -212,6 +242,9 @@ class MucCham:
     ban_co_lo_hong: bool
     id_khop: tuple[str, ...] = ()
     id_thieu: tuple[str, ...] = ()
+    # Dòng khớp **chỉ nhờ** tập accept, kèm khoá đã dùng. Thêm 18/10/2026 để `cham_run` in được tiêu
+    # đề finding đứng sau mỗi khớp đó. Xem mục `[VỠ]` 13/10/2026 về `operation_accept`.
+    khoa_nho_accept: tuple[tuple[str, Any], ...] = ()
     # **Mẫu số thứ ba, chốt 11/10/2026: chỉ gồm dòng mà khoá join BIỂU DIỄN ĐƯỢC.**
     #
     # Đo được: 7 trên 43 dòng có lỗ hổng là một **thuộc tính của app**, đang mặc khoá
@@ -354,7 +387,9 @@ class KetQuaCham:
             )
             d.append(
                 f"{'':<28} ngoai dap an {m.ngoai_dap_an} (THO, trong do {m.ngoai_dap_an_lop_trong} "
-                f"o lop khong co dong dap an nao), bao lai thu da va {m.canh_bao_sai}, "
+                f"o lop khong co dong dap an nao, va {m.ngoai_chi_de_xuat} chi tu finding "
+                f"de_xuat), "
+                f"bao lai thu da va {m.canh_bao_sai}, "
                 f"tong bao sai DO DUOC {m.tong_bao_sai}, khop nho tap accept {m.khop_qua_accept}"
             )
             if m.id_thieu:
@@ -398,12 +433,28 @@ def doc_findings(path: str | Path) -> list[dict[str, Any]]:
     return [x for x in raw if isinstance(x, dict)]
 
 
-def _khoa_cua_finding(f: dict[str, Any]) -> KhoaChat:
+def _khoa_cua_finding(
+    f: dict[str, Any],
+    mau_cua_lop: Mapping[str, tuple[str, ...]] | None = None,
+    be_mat_that: Mapping[int, str] | None = None,
+) -> KhoaChat:
     """Khoá ba phần của một finding. Phải giống hệt `tools.finding.Finding.join_key`.
 
     Đọc từ ba trường chứ không từ trường `join_key` mà `findings.json` cũng ghi: trường đó là một
     chuỗi đã serialize, và tin vào nó là tin vào một bản sao thay vì vào nguồn.
+
+    **Một ngoại lệ, từ 09/11/2026:** finding khai `duong_dan_ngoai_dac_ta` mà **request bằng chứng**
+    của nó khớp một khuôn `be_mat_ngoai_dac_ta` của một dòng **cùng lớp** thì khoá của nó là khoá
+    bề mặt, vì `operation_key` của nó là một neo đoán. Ngoài ca đó giữ khoá cũ. Xem
+    `eval/be_mat.py`.
     """
+    khoa_be_mat = (
+        khoa_be_mat_cua_finding(f, mau_cua_lop, be_mat_that)
+        if mau_cua_lop and be_mat_that
+        else None
+    )
+    if khoa_be_mat is not None:
+        return khoa_be_mat
     tham_so = f.get("parameter")
     return (
         str(f.get("vuln_class", "")),
@@ -439,6 +490,7 @@ def _cham_mot_muc(
     *,
     chat: bool,
     ban: Ban,
+    be_mat_dong: Mapping[str, tuple[str, ...]] | None = None,
 ) -> MucCham:
     """Chấm ở một mức khoá.
 
@@ -479,11 +531,22 @@ def _cham_mot_muc(
     # Nguyên nhân: `khoa_cua_dong` ở mức chính **có** đọc `operation_accept`, còn hai hàm này thì
     # chỉ đọc `khoa_chinh(e.join_key)`. Hai bên lệch nhau nên một khoá vừa khớp một dòng vừa bị
     # coi là không trúng dòng nào.
+    # Khoá bề mặt đi **sau** `khoa_chap_nhan`, tức vào lượt hai cùng các khoá `accept`: nó là một
+    # chỗ nới tử số giống chúng, và khoá chính của người soát đáp án vẫn được ưu tiên.
+    be_mat_dong = be_mat_dong or {}
+
+    def _khoa_cua_dong(e: Entry) -> list[KhoaChat]:
+        ra_dong: list[KhoaChat] = list(e.khoa_chap_nhan)
+        khuon = be_mat_dong.get(e.id, ())
+        if khuon:
+            ra_dong += khoa_be_mat_cua_dong((e.vuln_class, *e.vuln_class_accept), khuon)
+        return ra_dong
+
     def _khoa_moi_muc(e: Entry) -> list[Any]:
         if chat:
-            return list(e.khoa_chap_nhan)
+            return _khoa_cua_dong(e)
         ra: list[Any] = []
-        for k in e.khoa_chap_nhan:
+        for k in _khoa_cua_dong(e):
             kc = khoa_chinh(k)
             if kc not in ra:
                 ra.append(kc)
@@ -517,6 +580,8 @@ def _cham_mot_muc(
     # khoá `accept` là chỗ nới.
     da_dung: set[Any] = set()
     khop_duoc: set[str] = set()
+    # Khoá đã dùng để khớp mỗi dòng, cho `MucCham.khoa_nho_accept`.
+    khoa_da_dung: dict[str, Any] = {}
     for uu_tien_khoa_chinh in (True, False):
         for e in mau_so:
             if e.id in khop_duoc:
@@ -527,6 +592,7 @@ def _cham_mot_muc(
                 if k in khoa_xet and k not in da_dung:
                     da_dung.add(k)
                     khop_duoc.add(e.id)
+                    khoa_da_dung[e.id] = k
                     break
 
     def khop(e: Entry) -> bool:
@@ -538,7 +604,9 @@ def _cham_mot_muc(
         Đếm riêng vì `parameter_accept`, `operation_accept` và `vuln_class_accept` đều **tăng** tử
         số, nên một con số tăng nhờ chúng phải truy ngược được.
         """
-        if not (e.parameter_accept or e.operation_accept or e.vuln_class_accept):
+        if not (
+            e.parameter_accept or e.operation_accept or e.vuln_class_accept or be_mat_dong.get(e.id)
+        ):
             return False
         goc = e.join_key if chat else khoa_chinh(e.join_key)
         return goc not in khoa_xet and e.id in khop_duoc
@@ -563,6 +631,14 @@ def _cham_mot_muc(
     lop_co_dap_an = {e.vuln_class for e in tat_ca_trong_pham_vi}
     ngoai_dap_an_lop_trong = sum(
         1 for k in khoa_xet if not trung_bang_theo_muc(k) and k[0] not in lop_co_dap_an
+    )
+    # Phần `ngoai_dap_an` **chỉ** đến từ finding `de_xuat`. Tính từ `khoa_phan_quyet` ở đúng mức
+    # đang chấm, chứ đọc lại `findings`: hai chỗ cùng một phép quy khoá sẽ lệch nhau.
+    khoa_xet_pq: set[Any] = (
+        set(khoa_phan_quyet) if chat else {khoa_chinh(k) for k in khoa_phan_quyet}
+    )
+    ngoai_chi_de_xuat = sum(
+        1 for k in khoa_xet if not trung_bang_theo_muc(k) and k not in khoa_xet_pq
     )
     # Bản có lỗ hổng: **không** dán nhãn cảnh báo sai, xem docstring của module. Đọc từ `ban` chứ
     # không so `mau_so` với `tat_ca_trong_pham_vi`: `GroundTruth.in_scope()` dựng một tuple mới
@@ -637,6 +713,7 @@ def _cham_mot_muc(
         khop_qua_accept=sum(1 for e in da_khop if khop_chi_nho_accept(e)),
         ngoai_dap_an=ngoai_dap_an,
         ngoai_dap_an_lop_trong=ngoai_dap_an_lop_trong,
+        ngoai_chi_de_xuat=ngoai_chi_de_xuat,
         canh_bao_sai=canh_bao_sai,
         ban_co_lo_hong=ban is Ban.CO_LO_HONG,
         mau_so=len(mau_so),
@@ -645,6 +722,9 @@ def _cham_mot_muc(
         so_khop_khoa_duoc=sum(1 for e in da_khop if khoa_bieu_dien_duoc(e)),
         id_khop=tuple(e.id for e in da_khop),
         id_thieu=tuple(e.id for e in thieu),
+        khoa_nho_accept=tuple(
+            (e.id, khoa_da_dung[e.id]) for e in da_khop if khop_chi_nho_accept(e)
+        ),
     )
 
 
@@ -686,11 +766,27 @@ def cham_run(
     ban: Ban,
     skills: Sequence[str] | None = None,
     stop_reason: str | None = None,
+    kho_bang_chung: str | Path | None = None,
 ) -> KetQuaCham:
-    """Chấm một run. `ban` **bắt buộc**, xem docstring của module."""
+    """Chấm một run. `ban` **bắt buộc**, xem docstring của module.
+
+    `kho_bang_chung` là `evidence.sqlite` của run. Chỉ cần cho khoá bề mặt, xem `eval/be_mat.py`.
+    """
     gt = load_and_validate(gt_path, spec_path)
-    khoa = {_khoa_cua_finding(f) for f in findings}
-    khoa_pq = {_khoa_cua_finding(f) for f in findings if str(f.get("verdict", "")) == "phan_quyet"}
+    # Khuôn bề mặt ngoài đặc tả của đáp án, rỗng khi bảng chưa khai. Xem `eval/be_mat.py`.
+    mau_gt = doc_be_mat_dap_an(gt_path, spec_path)
+    # Lớp mà mỗi dòng nhận, để một finding chỉ xét khuôn của dòng cùng lớp. Và bề mặt **thật** của
+    # từng request, đọc từ kho. Không có kho thì rỗng, tức không cấp khoá bề mặt nào.
+    mau_lop = mau_theo_lop(
+        {e.id: (e.vuln_class, *e.vuln_class_accept) for e in gt.in_scope()}, mau_gt
+    )
+    that = doc_be_mat_that(kho_bang_chung) if mau_lop else {}
+    khoa = {_khoa_cua_finding(f, mau_lop, that) for f in findings}
+    khoa_pq = {
+        _khoa_cua_finding(f, mau_lop, that)
+        for f in findings
+        if str(f.get("verdict", "")) == "phan_quyet"
+    }
     # Khoá của finding `phan_quyet` **có căn cứ code đọc được**. Run chạy trước 05/10/2026 không
     # có trường `co_so_phan_quyet`, và với chúng thì tập này rỗng chứ không bằng `khoa_pq`: thiếu
     # trường nghĩa là **không đo được căn cứ**, và lấp nó bằng giá trị lạc quan là đúng cách mà
@@ -709,7 +805,7 @@ def cham_run(
     # thiết kế: phép thăm dò ngày 01/10/2026 cho `no_tools` đúng 0 finding 0 request.
     co_truong_can_cu = not findings or any("co_so_phan_quyet" in f for f in findings)
     khoa_pq_can_cu = {
-        _khoa_cua_finding(f)
+        _khoa_cua_finding(f, mau_lop, that)
         for f in findings
         if str(f.get("verdict", "")) == "phan_quyet"
         and str(f.get("co_so_phan_quyet", "")) in CO_SO_DO_DUOC
@@ -717,7 +813,7 @@ def cham_run(
     # Dòng `Q-03`: cặp đối chứng **thật**, khác `khoa_pq_can_cu` ở chỗ nó đòi hai request chứ
     # một căn cứ code đọc được. Xem `MucCham.so_khop_phan_quyet_co_doi_chung`.
     khoa_pq_doi_chung = {
-        _khoa_cua_finding(f)
+        _khoa_cua_finding(f, mau_lop, that)
         for f in findings
         if str(f.get("verdict", "")) == "phan_quyet" and _co_doi_chung(f.get("evidence"))
     }
@@ -726,7 +822,7 @@ def cham_run(
     # **không tính được**, tức finding không có cặp đối chứng, và `0` nghĩa là đã tính và sạch.
     # Gộp hai thứ đó vào một cột nhiễu là nói rằng mọi finding không có đối chứng đều bị nhiễu.
     khoa_pq_doi_chung_nhieu = {
-        _khoa_cua_finding(f)
+        _khoa_cua_finding(f, mau_lop, that)
         for f in findings
         if str(f.get("verdict", "")) == "phan_quyet"
         and _co_doi_chung(f.get("evidence"))
@@ -864,6 +960,37 @@ def cham_run(
             "dung cua no phai chot TRUOC khi chay ma tran."
         )
 
+    muc_chat = _cham_mot_muc(
+        "muc chat (lop,op,tham so)",
+        khoa,
+        khoa_pq,
+        khoa_pq_can_cu,
+        khoa_pq_doi_chung,
+        khoa_pq_doi_chung_nhieu,
+        co_truong_can_cu,
+        co_truong_ghi_xen_giua,
+        mau_so,
+        tat_ca,
+        chat=True,
+        ban=ban,
+        be_mat_dong=mau_gt,
+    )
+    # **Khớp nhờ tập accept thì in tiêu đề finding đứng sau nó**, thêm 18/10/2026. Lý do đo được ở
+    # mục `[VỠ]` 13/10/2026: `runs/demo-20261013/vampi-full-co_lo_hong/lan-2` cho dòng `vampi-11`,
+    # tức Flask `debug=True`, được tính là tìm ra bởi một finding về **header `Server` lộ phiên
+    # bản**. Cột `khop nho tap accept` in con số 2 mà không ai mở ra đọc. Con số không
+    # nói finding đó nói về gì, tiêu đề thì nói. Không đổi một con số nào, chỉ đổi thứ in ra.
+    for id_dong, k in muc_chat.khoa_nho_accept:
+        tieu_de = sorted(
+            str(f.get("title") or "?")[:120]
+            for f in findings
+            if _khoa_cua_finding(f, mau_lop, that) == k
+        )
+        canh_bao.append(
+            f"dong {id_dong} chi khop NHO TAP ACCEPT, qua khoa {k}. Mo finding ra doc xem no co "
+            f"noi dung la lo hong cua dong do khong. Tieu de: " + " | ".join(tieu_de)
+        )
+
     return KetQuaCham(
         app=gt.app,
         ban=ban,
@@ -872,20 +999,7 @@ def cham_run(
         so_khoa_khac_nhau=len(khoa),
         mau_so_mo_rong=len(mau_so),
         mau_so_upstream=sum(1 for e in mau_so if e.covers),
-        chat=_cham_mot_muc(
-            "muc chat (lop,op,tham so)",
-            khoa,
-            khoa_pq,
-            khoa_pq_can_cu,
-            khoa_pq_doi_chung,
-            khoa_pq_doi_chung_nhieu,
-            co_truong_can_cu,
-            co_truong_ghi_xen_giua,
-            mau_so,
-            tat_ca,
-            chat=True,
-            ban=ban,
-        ),
+        chat=muc_chat,
         chinh=_cham_mot_muc(
             "muc chinh (lop,op)",
             khoa,
@@ -899,6 +1013,7 @@ def cham_run(
             tat_ca,
             chat=False,
             ban=ban,
+            be_mat_dong=mau_gt,
         ),
         lop_khong_day=lop_khong_day,
         doc_duoc_skill=skills is not None,
@@ -910,6 +1025,9 @@ def cham_run(
 # App thuộc **tập giữ kín** của `docs/PLAN_CAI_THIEN.md:54`. Phải khớp bảng đó, và
 # `tests/test_cham.py::TestCuaChanTapGiuKin::test_tap_giu_kin_khop_bang_trong_plan_cai_thien` khoá
 # chuyện khớp.
+# Damn Vulnerable RESTaurant, tên `dvrestaurant`, là tập giữ kín **thứ hai**, người học chọn ngày
+# 12/10/2026. Đăng ký ở đây ngày 18/10/2026, **trước** khi tải mã nguồn về, đúng luật cứng của
+# mục `[ĐỀ XUẤT]` 12/10/2026 trong `DECISIONS.md`. crAPI và expensr rời tập này khi E4 xong.
 APP_GIU_KIN: frozenset[str] = frozenset()  # tập giữ kín là luật của đồ án
 
 MUC_CHAT = "chat"
@@ -1338,6 +1456,7 @@ def _main(argv: list[str]) -> int:
         # Lý do dừng, để bộ chấm nói ra khi nó đang chấm một run bị cắt.
         stop_reason=_stop_reason_cua_run(Path(a.run_dir)),
         ban=Ban(a.ban),
+        kho_bang_chung=Path(a.run_dir) / "evidence.sqlite",
     )
     print(ra.bao_cao())
     return 0

@@ -3,7 +3,7 @@ PY := $(VENV)/bin/python
 UV := uv
 CA := $(HOME)/.mitmproxy/mitmproxy-ca-cert.pem
 
-.PHONY: setup sandbox proxy-ca check-proxy check-sandbox check-run don-sandbox truoc-khi-chay thuoc-dong dung-cho bo-do bo-do-liet-ke
+.PHONY: setup sandbox proxy-ca check-proxy check-sandbox check-run check-cong-cu don-sandbox truoc-khi-chay thuoc-dong dung-cho bo-do bo-do-liet-ke
 
 # `uv sync` đọc `uv.lock`, nên hai máy cài ra ĐÚNG cùng bộ version. Bản trước dùng
 # `uv pip install -e ".[dev]"`, tức chỉ có cận dưới `mypy>=1.11` và không khoá gì, và nó hỏng
@@ -51,6 +51,10 @@ check-sandbox: sandbox
 ## backend `scripted` thay cho model. Cần ảnh VAmPI, xem targets/vampi/README.md.
 check-run:
 	$(PY) scripts/chay_va_ghi.py check-run
+
+## Công cụ quét của sandbox Kali chạy thật qua proxy. Cần Docker và VAmPI ở cổng 5000.
+check-cong-cu:
+	$(PY) scripts/chay_va_ghi.py check-cong-cu
 
 ## Tiền kiểm hạn mức TRƯỚC khi chạy một run thật. Không cần Docker, không tốn hạn mức.
 ## Mã thoát 0 an toàn, 1 nên chờ, 2 gần chắc bị cắt. Nó là một CỐ VẤN chứ không phải cửa gác,

@@ -12,6 +12,11 @@ thao tác phá hoại trên mục tiêu và không cần thiết để chứng m
 
 Thêm, không có trong Strix: mục "Khi nào dùng" đọc từ schema tham số, và một luật riêng về
 phép đối chứng payload lành tính, thứ `tools/finding.py` cần để gán nhãn `controlled`.
+CHÉP THÊM 18/10/2026, mục "Dùng công cụ quét": nguồn `vendor/strix/strix/skills/tooling/sqlmap.md`.
+Thư mục `tooling/` của Strix từng bị bỏ trọn vì ảnh sandbox cũ không có binary nào, lý do
+ghi ở `PROGRESS.md:1420`. Ảnh đổi sang nền Kali ngày 18/10/2026 nên lý do đó hết hiệu lực,
+xem `docs/DIVERGENCE.md` mục 23.
+
 -->
 
 # Tiêm SQL
@@ -61,6 +66,46 @@ Chứng minh phải là **đăng nhập được**, tức nhận về token dùn
 
 **6. Thứ tự sắp xếp.** Nếu có tham số `sort`, thử `sort=(CASE WHEN (1=1) THEN name ELSE id
 END)` và xem thứ tự có đổi không.
+
+## Dùng công cụ quét, và khi nào thì ĐƯỢC dùng
+
+**Điều kiện dùng, và nó là điều kiện thật chứ một lời khuyên.** Công cụ quét chỉ được gọi **sau khi
+bạn đã có một giả thuyết về một operation cụ thể**, tức đã gửi ít nhất một request tới nó và đọc
+response. Thấy một tham số rồi vác công cụ ra quét là **không** có suy luận, và nó đốt ngân sách
+của cả run cho một lượt đoán. Trình tự đúng: đọc đặc tả, gửi một request, thấy một dấu hiệu, rồi
+mới dùng công cụ để **xác nhận và khai thác** dấu hiệu đó.
+
+**sqlmap**, nó tự đọc biến proxy nên không cần cờ proxy:
+
+```sh
+sqlmap -u "http://localhost:5000/users/v1/x?id=1" -p id --batch --level 2 --risk 1 \
+  --threads 4 --timeout 10 --retries 1
+```
+
+- `--batch` **bắt buộc**, không có nó thì nó dừng chờ người gõ và lệnh hết giờ
+- đo được: một lượt `--level 1 --risk 1 --technique=B` trên **một** tham số tốn khoảng **26**
+  request. Đó là khoảng một phần mười ngân sách của một run VAmPI, nên nó dùng được, nhưng
+  đừng gọi nó trên nhiều tham số một lượt
+- `-p` nêu đúng tham số bạn đã nghi, chứ để nó tự dò mọi tham số
+- bắt đầu `--level 1-2` và `--risk 1`, chỉ tăng khi có dấu hiệu
+- **tuyệt đối không `--ignore-proxy`**: nó đi vòng chỗ ghi bằng chứng, nên request không có id nào,
+  và container cũng không có đường ra nào khác nên nó chỉ hỏng
+- đừng `--random-agent`: phép đối chứng đòi mọi thứ ngoài biến đang xét phải giữ nguyên
+- **đừng `--dbs` hay `--dump`.** Chứng minh được là tiêm vào được thì đã là finding. Dump dữ liệu
+  chỉ đốt ngân sách và thời gian. Nếu cần một trường cụ thể để chứng minh thì lấy hẹp bằng
+  `-D ... -T ... -C ...`
+- `--flush-session` khi bạn đã đổi request mà sqlmap vẫn trả kết quả cũ
+
+
+**Ba chỗ hỏng chung, cả ba đã đo:**
+
+- request của công cụ **ăn vào cùng ngân sách** với request của bạn, và một lượt quét hẹp vẫn cỡ
+  hàng chục tới trăm request. Xem ngân sách còn lại trước khi gọi
+- **công cụ không nói cho bạn `request_id`.** Nên một kết quả quét **chưa phải bằng chứng**: sau khi
+  công cụ chỉ ra chỗ hỏng, bạn phải **gửi lại chính request quyết định** bằng `curl -i` hoặc
+  `http_request` để lấy id, rồi mới nộp finding. Bỏ bước này là bỏ công
+- lệnh bị hạ sau trần thời gian của tool `shell` và trả mã 124, nên hãy hẹp phạm vi lại chứ tăng
+  thời gian
 
 ## Đọc kết quả
 

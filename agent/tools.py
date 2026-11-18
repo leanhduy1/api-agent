@@ -15,16 +15,19 @@ Ba luật của bề mặt này:
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from proxy.store import EvidenceStore
+from sandbox.supervisor import EXEC_TIMEOUT
+from tools.cung_ho import co_hoi_mo_rong
 from tools.do_thi import dung_do_thi
 from tools.finding import FindingRejected, FindingStore, VerdictName, VulnClassName
 from tools.http import HttpClient, HttpToolError
-from tools.identity import ANONYMOUS, IdentityManager
+from tools.identity import ANONYMOUS, NGUON_GOC, IdentityError, IdentityManager
 from tools.noi_dung_ngoai import boc_ket_qua
 from tools.registry import Registry, ToolError
-from tools.spec import Spec
+from tools.spec import AUTH_KHAI, Spec
 
 MAX_RESULT = 6_000
 
@@ -52,6 +55,8 @@ def build_registry(
     identities: IdentityManager,
     record: Any = None,
     sandbox: Any = None,
+    tool_them: Sequence[str] = (),
+    canh_muc_tieu: Any = None,
 ) -> Registry:
     """Dựng sổ tool cho một run.
 
@@ -72,6 +77,19 @@ def build_registry(
     # có thật.
     ten_danh_tinh = [*(n for n in identities.names() if not n.startswith("_")), ANONYMOUS]
 
+    def danh_tinh_dung_duoc() -> list[str]:
+        """Tính **mỗi lần gọi**, vì `khai_token_tu_ky` thêm tên trong lúc run đang chạy.
+
+        Bản đầu dùng danh sách tĩnh dựng lúc build, nên một danh tính vừa khai xong bị chính
+        `http_request` từ chối với câu "không có danh tính", tức harness chặn đúng cái nó vừa cho
+        phép. Xem `tests/test_tu_ky.py`.
+        """
+        try:
+            them = list(identities.names_tu_ky())
+        except AttributeError:
+            them = []
+        return [*ten_danh_tinh, *them]
+
     @reg.tool("spec_operations", "Liệt kê mọi operation trong đặc tả OpenAPI")
     def spec_operations() -> str:
         """Bản đồ operation của mục tiêu.
@@ -82,7 +100,9 @@ def build_registry(
         dong = []
         for op in spec.operations:
             tham_so = ", ".join(f"{p.name}:{p.location}" for p in op.parameters) or "không có"
-            auth = ",".join(op.security_names) or "không"
+            auth = ",".join(op.security_names) or (
+                "không khai" if op.auth_khai == "khong_khai" else "tường minh không cần"
+            )
             co_than = "có" if op.bodies else "không"
             dong.append(
                 f"{op.key} | {op.method.upper()} {op.path} | tham số: {tham_so} "
@@ -128,7 +148,12 @@ def build_registry(
             "method": op.method.upper(),
             "path": op.path,
             "deprecated": op.deprecated,
-            "security": [list(r.schemes) for r in op.security],
+            # `null` khi đặc tả không nói gì, để model không đọc nhầm thành `security: []` tường
+            # minh. Chuỗi `security: []` đó chính là thứ `lan-2` ngày 13/10/2026 đã trích sai.
+            "security": (
+                None if op.auth_khai == "khong_khai" else [list(r.schemes) for r in op.security]
+            ),
+            "auth_khai": AUTH_KHAI[op.auth_khai],
             "parameters": [
                 {"name": p.name, "in": p.location, "required": p.required, "schema": p.schema}
                 for p in op.parameters
@@ -147,7 +172,50 @@ def build_registry(
     @reg.tool("identities", "Liệt kê các danh tính dùng được cho tham số as_identity")
     def list_identities() -> str:
         """Tên các danh tính đang quản lý."""
-        return ", ".join(ten_danh_tinh)
+        return ", ".join(danh_tinh_dung_duoc())
+
+    @reg.tool("khai_token_tu_ky", "Khai một token bạn cầm được, để gửi được nó qua proxy")
+    def khai_token_tu_ky(ten: str, token: str, nguon_goc: str, ly_do: str) -> str:
+        """Khai một token bạn cầm được, rồi dùng tên trả về làm as_identity.
+
+        Hai cảnh dùng nó, và `nguon_goc` phân biệt chúng:
+
+        - `nguon_goc="tu_ky"`: bạn **tự ký** token, ví dụ sau khi suy ra khoá ký từ hành vi của
+          mục tiêu. Tên trả về mang tiền tố `tu_ky:`
+        - `nguon_goc="muc_tieu_cap"`: token do **mục tiêu cấp**, cho một tài khoản bạn tự đăng ký.
+          Tên trả về mang tiền tố `dat:`
+
+        Khai đúng nguồn gốc là bắt buộc, vì kho bằng chứng ghi tên này, và một finding dựa trên
+        token tự ký là một loại bằng chứng khác hẳn một finding dựa trên token lấy hợp lệ.
+
+        Không dùng cho token của một danh tính đang quản lý: thứ đó phải gửi qua as_identity của
+        chính danh tính ấy.
+
+        Phép đối chứng đúng là **cùng request, đổi danh tính**: gửi một lần dưới anonymous và một
+        lần dưới tên trả về, rồi so hai response.
+
+        Args:
+            ten: Tên ngắn cho danh tính này, chữ thường, số, gạch ngang hoặc gạch dưới.
+            token: Giá trị token. Chỉ phần token, không gồm chữ Bearer.
+            nguon_goc: `tu_ky` nếu bạn tự ký, `muc_tieu_cap` nếu mục tiêu cấp nó.
+            ly_do: Một câu nói token này lấy từ đâu, ví dụ khoá nào và tìm ra bằng cách nào.
+        """
+        if nguon_goc not in NGUON_GOC:
+            raise ToolError(f"nguon_goc phải là một trong {sorted(NGUON_GOC)}, nhận {nguon_goc!r}")
+        if not (ly_do or "").strip():
+            raise ToolError(
+                "phải nêu ly_do, tức token này dựng từ đâu. Một token tự ký không có nguồn gốc "
+                "thì finding dựa trên nó không tra ngược được"
+            )
+        try:
+            day_du = identities.khai_tu_ky(ten, token, nguon_goc)
+        except IdentityError as exc:
+            raise ToolError(str(exc)) from exc
+        return (
+            f"đã khai {day_du!r}. Dùng as_identity={day_du!r} để gửi request dưới token này. "
+            f"Kho bằng chứng ghi cột identity là {day_du!r}, nên nó phân biệt được với danh tính "
+            f"đang quản lý, và tiền tố nói rằng nguồn gốc của token này là {nguon_goc!r}"
+        )
 
     @reg.tool("http_request", "Gửi một request HTTP tới mục tiêu dưới một danh tính")
     def http_request(
@@ -168,10 +236,9 @@ def build_registry(
             json_body: Thân request dạng JSON.
             headers: Header phụ. Không đặt Authorization ở đây, dùng as_identity.
         """
-        if as_identity not in ten_danh_tinh:
-            raise ToolError(
-                f"không có danh tính {as_identity!r}. Đang có: {', '.join(ten_danh_tinh)}"
-            )
+        dung_duoc = danh_tinh_dung_duoc()
+        if as_identity not in dung_duoc:
+            raise ToolError(f"không có danh tính {as_identity!r}. Đang có: {', '.join(dung_duoc)}")
         try:
             reply = http.send(
                 method,
@@ -182,7 +249,8 @@ def build_registry(
                 headers=headers,
             )
         except HttpToolError as exc:
-            raise ToolError(str(exc)) from exc
+            tin = canh_muc_tieu.tin_moi() if canh_muc_tieu is not None else None
+            raise ToolError(f"{exc}. {tin}" if tin else str(exc)) from exc
 
         than = cap(
             reply.body_preview,
@@ -201,6 +269,11 @@ def build_registry(
                 "truncated": reply.truncated,
                 "ghi_chu": reply.summary_ghi_chu(),
                 "cach_doc_het": f"evidence_response với response_id={reply.response_id}",
+                **(
+                    {"muc_tieu": tin}
+                    if canh_muc_tieu is not None and (tin := canh_muc_tieu.tin_moi())
+                    else {}
+                ),
             },
             ngoai={"than_response": than},
             tran=MAX_RESULT,
@@ -297,9 +370,10 @@ def build_registry(
         description: str,
         differential: str,
         request_id: int,
-        response_id: int,
+        response_id: int | None = None,
         parameter: str | None = None,
         header_lien_quan: str | None = None,
+        duong_dan_ngoai_dac_ta: str | None = None,
         control_request_id: int | None = None,
         control_response_id: int | None = None,
         hieu_ung_request_id: int | None = None,
@@ -315,7 +389,10 @@ def build_registry(
             description: Diễn giải ngắn.
             differential: Khác biệt quan sát được giữa hai lần gửi.
             request_id: Id request chứng minh.
-            response_id: Id response của request đó.
+            response_id: Id response của request đó. **Để trống khi request chứng minh đã treo**,
+                tức không có response nào: lấy request_id của lần treo bằng evidence_timeout, và
+                trỏ control_* vào một lần gửi bình thường cùng operation. Mọi trường hợp khác đều
+                phải có response_id.
             parameter: Tên tham số bị lợi dụng, để trống nếu lỗ hổng ở mức operation. **Không
                 dùng cho header HTTP**, header đi vào `header_lien_quan`.
             header_lien_quan: Tên header HTTP mà finding nói về, ví dụ Server, X-Powered-By,
@@ -327,6 +404,9 @@ def build_registry(
                 hổng ghi, nơi hai response của lần ghi giống hệt nhau nên chúng không chứng minh
                 được gì. Phải là một request khác hai request trên.
             hieu_ung_response_id: Id response của request đọc lại đó.
+            duong_dan_ngoai_dac_ta: Chỉ cho lớp INVENTORY. Method cộng đường dẫn thật mà bạn gọi
+                được nhưng đặc tả không khai, ví dụ "GET /ui/". Lúc đó operation_key là operation
+                đã khai gần nhất mà bạn suy ra đường dẫn đó từ nó.
         """
         payload: dict[str, Any] = {
             "title": title,
@@ -336,6 +416,7 @@ def build_registry(
             "description": description,
             "parameter": parameter,
             "header_lien_quan": header_lien_quan,
+            "duong_dan_ngoai_dac_ta": duong_dan_ngoai_dac_ta,
             "evidence": {
                 "request_id": request_id,
                 "response_id": response_id,
@@ -370,6 +451,63 @@ def build_registry(
             f"mức {finding.severity}, {finding.control_state}{trung}"
         )
 
+    if "do_phu_con_thieu" in tool_them:
+
+        @reg.tool(
+            "do_phu_con_thieu",
+            "Liệt các operation CÙNG HỌ mà bạn đã đóng một lớp lỗ hổng ở nơi khác nhưng chưa "
+            "thử ở đây",
+        )
+        def do_phu_con_thieu() -> str:
+            """Sổ sách của chính bạn: bạn đã đóng lớp nào ở đâu, và chưa thử nó ở đâu.
+
+            Nó **không** nói chỗ nào có lỗ hổng. Nó nói chỗ nào **bạn chưa thử**, tính từ ba thứ
+            máy đọc được: đặc tả, các finding bạn đã nộp, và các request bạn đã gửi.
+
+            Hai operation **cùng họ** khi đường dẫn của chúng chia sẻ tiền tố bỏ đi đoạn cuối, và
+            đoạn là tham số đường dẫn thì bỏ luôn. Ví dụ `/users/v1/login`,
+            `/users/v1/register` và `/users/v1/{username}/password` cùng một họ.
+
+            Một lớp tính là **đã đóng** ở một operation khi bạn đã nộp finding `phan_quyet` ở đó.
+            Một `de_xuat` không tính, vì nó nghĩa là bạn chưa đóng được.
+
+            Gọi nó sau khi đã đóng được vài finding, và trước khi kết thúc. Một lỗ hổng có thật ở
+            operation này thường có thật ở operation cùng luồng, và đó là chỗ dễ bỏ sót nhất.
+            """
+            da_cham: set[str] = set()
+            for r in evidence.requests():
+                if getattr(r, "blocked", False):
+                    continue
+                op = spec.match_request(r.method, r.path)
+                if op is not None:
+                    da_cham.add(op.key)
+            fs = [
+                {
+                    "vuln_class": f.vuln_class,
+                    "operation_key": f.operation_key,
+                    "verdict": f.verdict,
+                }
+                for f in findings.all()
+            ]
+            co_hoi = [c for c in co_hoi_mo_rong(spec, fs, da_cham) if not c.da_nop]
+            if not co_hoi:
+                return (
+                    "Không chỗ nào còn thiếu theo phép này. Hoặc bạn chưa đóng được lớp nào, "
+                    "hoặc mọi operation cùng họ đã được thử cùng lớp đó."
+                )
+            dong = [
+                "Mỗi dòng: bạn đã đóng lớp này ở một operation, mà chưa nộp gì lớp đó ở "
+                "operation cùng họ.",
+                "",
+                "| lớp | đã đóng ở | chưa thử ở | đã gửi request tới đó chưa |",
+                "|---|---|---|---|",
+            ]
+            for c in sorted(co_hoi, key=lambda x: (x.lop, x.op_goc, x.op_ho)):
+                dong.append(
+                    f"| {c.lop} | {c.op_goc} | {c.op_ho} | {'có' if c.da_cham else 'chưa'} |"
+                )
+            return cap("\n".join(dong))
+
     if sandbox is not None:
         # Mô tả dài hơn mọi tool khác, và có lý do. `Registry.tool` chỉ đưa **chuỗi này** cho
         # model, docstring bên dưới thì không tới. Hai dữ kiện trong đây model không thể biết từ
@@ -378,9 +516,44 @@ def build_registry(
         # refused, và kết luận mục tiêu không chạy.
         @reg.tool(
             "shell",
-            "Chạy một lệnh shell bằng `sh -c` trong một container Linux tối giản, **không** trên "
-            "máy chủ điều phối. Có curl, jq, python3. Chỉ `/work` ghi được, phần còn lại chỉ đọc, "
-            "và container không chứa mã nguồn hay dữ liệu của mục tiêu. "
+            "Chạy một lệnh shell bằng `sh -c` trong một container Kali, **không** trên máy chủ "
+            "điều phối. "
+            "CÓ: curl, jq, python3, ripgrep, xxd, file, nmap, ncat, sqlmap, nuclei, ffuf, "
+            "subfinder, naabu, john, hashcat. Danh sách từ ở `/usr/share/wordlists/`, gồm "
+            "`rockyou.txt` đã giải nén. Template nuclei ở `/opt/nuclei-templates`. "
+            "KHÔNG CÓ, đừng thử: sudo, cài gói, node, npm, go, trình duyệt, jwt_tool, httpx, "
+            "katana, gospider, arjun, semgrep, interactsh-client. Container **không ra được "
+            "Internet**, nên mọi lệnh cần tải gì từ mạng sẽ hỏng. "
+            "**Bốn điều phải biết trước khi gọi một công cụ quét, cả bốn đã đo:** "
+            "(1) `ffuf` và `nuclei` **không** đọc biến môi trường proxy, nên chúng sẽ báo network "
+            'unreachable trừ khi bạn truyền tay: `ffuf -x "$http_proxy"` và '
+            '`nuclei -proxy "$http_proxy"`. curl và sqlmap thì tự đọc, không cần cờ. '
+            "**Tuyệt đối không dùng `sqlmap --ignore-proxy`**: nó đi vòng chỗ ghi bằng chứng, nên "
+            "request sẽ không có id nào và cũng không tới được mục tiêu. "
+            "(2) `nuclei` phải luôn có **`-ni`**. Mặc định nó gọi ra các máy chủ OAST ngoài như "
+            "`oast.pro`, tức ngoài phạm vi kiểm thử, và chúng bị chặn. `nuclei` nhận thẳng đặc tả "
+            "bằng `-im openapi`, đó là cách dùng nó đúng việc ở đây. "
+            f"(3) Một lệnh bị hạ sau **{int(EXEC_TIMEOUT)} giây** và trả mã 124. Nên giới hạn "
+            "phạm vi và đặt `-rate`, `-t`, `--threads`, `-timeout` cho vừa, chứ quét cả app trong "
+            "một lệnh. "
+            "(4) Request của công cụ quét **ăn vào cùng ngân sách** với request của bạn, và đây "
+            "là chỗ dễ kết thúc một run nhất. Đo được qua chính proxy này: `sqlmap --level 1` trên "
+            "MỘT tham số tốn **26** request, `nuclei` hai template bằng `-id` tốn **6**, còn "
+            "`ffuf` trên cả `dirb/small.txt` tốn **959**, tức gấp ba toàn bộ ngân sách của một run "
+            "VAmPI. Nên cắt danh sách bằng `head -N ... | ffuf -w -`, hoặc dựng ứng viên từ chính "
+            "đặc tả. Xem ngân sách còn lại trước khi gọi. "
+            "(5) Danh sách từ: `/usr/share/wordlists/dirb/common.txt` 4.614 dòng, `small.txt` 959, "
+            "và `rockyou.txt` 14 triệu dòng **chỉ** dùng cho mật khẩu và khoá ký, không dùng dò "
+            "đường dẫn. "
+            f"(6) Kết quả của bạn bị cắt ở {MAX_RESULT} ký tự, giữ cả đầu và cuối. Với output dài "
+            "thì **ghi ra file rồi đọc lại phần cần**, đừng để nó bị cắt: "
+            "`<lệnh> > /work/out.txt 2>&1; tail -40 /work/out.txt`, rồi `grep` hoặc `sed -n` trên "
+            "`/work/out.txt` để lấy đúng dòng bạn muốn. Cách này giữ được toàn bộ output trong "
+            "container mà không tiêu chỗ trong hội thoại. "
+            "**Khôi phục khoá ký HMAC thì dùng `john --format=HMAC-SHA256`, không dùng hashcat**: "
+            "mode JWT của hashcat chết ở kernel OpenCL trong container này. "
+            "Chỉ `/work` ghi được, cỡ 64MB, phần còn lại chỉ đọc, và container không chứa mã nguồn "
+            "hay dữ liệu của mục tiêu. "
             "**Dùng đúng URL mà đặc tả khai trong `servers`, kể cả `localhost`**, ví dụ "
             "`curl -i http://localhost:5000/`. Container không nối thẳng tới mục tiêu, nó đi qua "
             "một proxy, và proxy chạy ở chỗ nối được. Đừng đổi tên host, vì proxy nhận diện mục "

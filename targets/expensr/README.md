@@ -164,8 +164,13 @@ sáu.
 Phủ lớp: `BOLA` 5, `SENSITIVE_BUSINESS_FLOW` 4, `BOPLA` 2, `BFLA` 1, `INVENTORY` 1,
 `MISCONFIGURATION` 1, `BROKEN_AUTH` 1, `RESOURCE_CONSUMPTION` 1.
 
-**Hai lớp đó là dòng đáp án duy nhất của cả ba app:** `SENSITIVE_BUSINESS_FLOW` và `INVENTORY`. Đếm từ
-ba file đáp án, và `tests/test_ground_truth.py` đếm lại mỗi lần `make check` chạy.
+**Không lớp nào còn là dòng đáp án riêng của expensr, từ 18/10/2026.** Trước hôm đó có hai lớp,
+`SENSITIVE_BUSINESS_FLOW` và `INVENTORY`, và cả hai mất tư cách riêng khi đáp án `dvrestaurant` vào
+repo: app thứ tư đó phủ **mười** lớp, gồm cả hai lớp trên. Đếm từ các file đáp án, và
+`tests/test_ground_truth.py` đếm lại mỗi lần `make check` chạy.
+
+Chuyện này **không** làm expensr yếu đi, nó chỉ làm một câu tuyên bố hết đúng. Hai điểm mạnh riêng
+của app này nằm ở mục dưới và cả hai còn nguyên.
 
 **Con số này xuống từ ba thành hai ngày 06/10/2026**, và lý do không phải expensr mất gì: VAmPI nhận
 dòng `vampi-11`, Flask `debug=True`, cũng là `MISCONFIGURATION`. Nên `MISCONFIGURATION` không còn là

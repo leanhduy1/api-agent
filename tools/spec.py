@@ -107,6 +107,25 @@ class SecurityRequirement:
         return tuple(name for name, _ in self.schemes)
 
 
+# Ba trạng thái khai xác thực, thêm 18/10/2026. `security` rỗng mang **hai** nghĩa khác nhau trong
+# OpenAPI: một operation **cố ý** ghi `security: []` để ghi đè auth toàn cục, và một operation
+# **không nói gì** trong một đặc tả cũng không có `security` toàn cục. Cái đầu là tuyên bố của
+# hợp đồng, cái sau là chỗ đặc tả thiếu. Trước hôm nay cả hai ra cùng một tuple rỗng, và
+# `agent/tools.py` in cả hai thành `security: []`.
+#
+# Đo được trên run thật: `runs/demo-20261013/vampi-full-co_lo_hong/lan-2` loại nhãn `BFLA` cho
+# `GET /createdb` vì "đặc tả tự khai `security: []`", trong khi `targets/vampi/openapi3.yml:16-24`
+# không khai gì, nên lượt đó mất dòng `vampi-10`. Xem mục `[ĐỀ XUẤT]` 13/10/2026 trong
+# `DECISIONS.md`.
+#
+# Giá trị là chuỗi đọc được, vì nó đi thẳng tới model qua `spec_operation`.
+AUTH_KHAI = {
+    "co_yeu_cau": "đặc tả khai operation này cần xác thực",
+    "tuong_minh_rong": "đặc tả khai tường minh operation này không cần xác thực (security: [])",
+    "khong_khai": "đặc tả không nói gì về xác thực của operation này",
+}
+
+
 @dataclass(frozen=True, slots=True)
 class Operation:
     method: str
@@ -119,6 +138,8 @@ class Operation:
     security: tuple[SecurityRequirement, ...]
     summary: str
     deprecated: bool = False
+    # Đặc tả nói gì về xác thực của operation này, ba trạng thái. Xem `AUTH_KHAI`.
+    auth_khai: str = "khong_khai"
 
     @property
     def key(self) -> str:
@@ -388,7 +409,17 @@ class Spec:
             ),
             summary=str(raw.get("summary", "")),
             deprecated=bool(raw.get("deprecated", False)),
+            auth_khai=self._auth_khai(raw),
         )
+
+    def _auth_khai(self, raw: dict[str, Any]) -> str:
+        """Một trong ba khoá của `AUTH_KHAI`. Mức operation thắng mức toàn cục, như OpenAPI."""
+        nguon = raw["security"] if "security" in raw else self._doc.get("security")
+        if any(r.schemes for r in self._security(nguon)):
+            return "co_yeu_cau"
+        if "security" in raw or "security" in self._doc:
+            return "tuong_minh_rong"
+        return "khong_khai"
 
     def _params(self, raw: Any) -> list[Param]:
         if not isinstance(raw, list):

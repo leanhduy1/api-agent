@@ -91,6 +91,24 @@ NGUONG = {
 # Hằng này phải đi **lên** theo số đo, không bao giờ đi xuống bằng phỏng đoán: nó là câu trả lời cho
 # "mức cao nhất ta BIẾT là còn chạy được", nên hạ nó xuống là tuyên một chỗ hỏng chưa thấy.
 SEVEN_DAY_CAO_NHAT_VAN_CHAY = 0.96
+# Mức tiêu `seven_day` **mỗi run**, đo 12/11/2026 trên **45** run có sự kiện `seven_day`: trung
+# bình 0,0111, trung vị 0,0100, lớn nhất 0,0200.
+#
+# **Vì sao hằng này cần tồn tại.** Trước ma trận `runs/v14-vampi` file này in `AN TOAN seven_day:
+# 0.86`, và nhãn ấy đúng mà vô dụng: thứ quyết định cỡ ma trận là 0,86 chỉ còn đủ khoảng chín run,
+# nên một ma trận 15 run không vào nổi một lượt ngồi. Phép chia ấy phải làm bằng tay, và một phép
+# chia làm bằng tay là một phép chia sẽ bị bỏ. Xem mục 360 `DECISIONS.md`.
+#
+# **Cố ý KHÔNG có hằng tương ứng cho `five_hour`**, và đó là một kết luận chứ một chỗ thiếu: nhà
+# cung cấp chỉ phát `RateLimitEvent` khi đã gần trần, nên 16 run có sự kiện `five_hour` đều bắt
+# đầu ở đúng 0,900. Mức tiêu mỗi run ở **vùng thấp** của cửa sổ ấy chưa ai đo được, và chia bằng
+# con số của vùng cao sẽ ra một câu sai theo chiều **lạc quan**, đúng chiều file này tồn tại để
+# chống.
+#
+# Hằng này đi theo số đo cả hai chiều, khác `SEVEN_DAY_CAO_NHAT_VAN_CHAY` chỉ đi lên: nó là một
+# mức tiêu trung bình, không phải một ranh giới an toàn. `tests/test_truoc_khi_chay.py` khoá nó
+# vào hiện vật.
+SEVEN_DAY_MOI_RUN = 0.0111
 
 
 @dataclass(frozen=True)
@@ -201,6 +219,36 @@ def doan_muc_hien_tai(moc: MocHanMuc) -> tuple[float | None, str]:
     )
 
 
+def so_run_sau(m: MocHanMuc, goc: Path = GOC) -> int | None:
+    """Số run `done` được ghi **sau** bản ghi hạn mức này. `None` khi không biết được.
+
+    **Vì sao cần, đo ngày 13/11/2026.** `runs/v14-vampi` chạy đủ 15 run và phát **0** sự kiện
+    `seven_day`, chỉ `five_hour`, vì nhà cung cấp chỉ phát sự kiện của cửa sổ **đang bó**. Nên mốc
+    `seven_day` gần nhất đứng im ở bản ghi 44 giờ tuổi của `runs/v13-vampi`, và `soat` dẫn nó kèm
+    một dòng "còn khoảng 9 run" tính từ một mức mà 15 run sau đó đã tiêu vào.
+
+    Chiều của cái sai ấy là **phía báo an toàn hơn thực tế**, tức chiều không ai thấy cho tới lúc
+    một ma trận chết giữa đường. Cùng họ với cái sai `rglob` ngày 08/10/2026 ghi ở `moc_gan_nhat`.
+    """
+    if m.ghi_luc is None:
+        return None
+    d = goc / "runs"
+    if not d.is_dir():
+        return 0
+    n = 0
+    for rj in d.rglob("run.json"):
+        try:
+            x = json.loads(rj.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if x.get("stop_reason") != "done":
+            continue
+        t = x.get("updated_at")
+        if isinstance(t, (int, float)) and t > m.ghi_luc:
+            n += 1
+    return n
+
+
 def soat(goc: Path = GOC) -> tuple[int, list[str]]:
     """Mã thoát cộng các dòng báo. Xem docstring của module cho nghĩa của mã."""
     moc = moc_gan_nhat(goc)
@@ -234,6 +282,52 @@ def soat(goc: Path = GOC) -> tuple[int, list[str]]:
                 f"là {SEVEN_DAY_CAO_NHAT_VAN_CHAY:.2f} và run đó `done`. Nên đây là suy đoán "
                 f"chưa có tiền lệ, không phải một mức đã thấy hỏng"
             )
+        if loai == "seven_day":
+            # Nói ra **còn mấy run**, không chỉ một nhãn. Hai mốc chứ một: 0,96 là mức cao nhất đã
+            # quan sát mà run vẫn `done`, còn 1,00 là trần danh nghĩa và khoảng giữa hai mốc là
+            # vùng **chưa ai đo**.
+            #
+            # **Nhưng trước đó phải hỏi bản ghi có còn tươi không.** Xem `so_run_sau`: nhà cung
+            # cấp chỉ phát sự kiện của cửa sổ đang bó, nên mốc `seven_day` đứng im qua cả một ma
+            # trận và một con số suy từ nó là con số của quá khứ.
+            n_sau = so_run_sau(m, goc)
+            if n_sau is None:
+                dong.append(
+                    "            KHONG BIET còn mấy run: bản ghi này không có `ghi_luc`, nên "
+                    "không đếm được số run chạy sau nó. Mọi con số suy ra từ đây là của quá khứ"
+                )
+                ma = max(ma, 1)
+            elif n_sau:
+                hieu_chinh = muc + n_sau * SEVEN_DAY_MOI_RUN
+                if hieu_chinh >= 1.0:
+                    dong.append(
+                        f"            KHONG BIET mức thật: **{n_sau} run `done` đã chạy sau bản "
+                        f"ghi này** mà không run nào phát sự kiện `seven_day`. Cộng "
+                        f"{SEVEN_DAY_MOI_RUN:.4f} mỗi run thì mức thành {hieu_chinh:.2f}, tức "
+                        f"vượt trần 1,00, **nhưng các run ấy đều `done`**. Nên một trong hai điều "
+                        f"là sai: cửa sổ tuần đã reset giữa lúc ấy và bây giờ, hoặc "
+                        f"`SEVEN_DAY_MOI_RUN` quá cao. Không suy ra con số nào từ đây"
+                    )
+                    ma = max(ma, 1)
+                else:
+                    n_thay = int(
+                        max(0.0, SEVEN_DAY_CAO_NHAT_VAN_CHAY - hieu_chinh) / SEVEN_DAY_MOI_RUN
+                    )
+                    dong.append(
+                        f"            {n_sau} run đã chạy sau bản ghi này, nên mức hiệu chỉnh là "
+                        f"{hieu_chinh:.2f} chứ {muc:.2f}, và còn khoảng {n_thay} run tới "
+                        f"{SEVEN_DAY_CAO_NHAT_VAN_CHAY:.2f}. Đây là suy luận trên suy luận"
+                    )
+            else:
+                n_thay = int(max(0.0, SEVEN_DAY_CAO_NHAT_VAN_CHAY - muc) / SEVEN_DAY_MOI_RUN)
+                n_tran = int(max(0.0, 1.0 - muc) / SEVEN_DAY_MOI_RUN)
+                dong.append(
+                    f"            còn khoảng {n_thay} run tới "
+                    f"{SEVEN_DAY_CAO_NHAT_VAN_CHAY:.2f} là mức cao nhất đã thấy còn chạy, và "
+                    f"{n_tran} run tới trần 1,00, theo {SEVEN_DAY_MOI_RUN:.4f} mỗi run đo trên "
+                    f"45 run. Ma trận lớn hơn thế phải chạy nhiều lượt ngồi, và `--tiep-tuc` "
+                    f"chạy nốt mà không đốt lại gì"
+                )
         if loai == "five_hour" and not m.da_reset:
             con = max(0, m.resets_at - int(time.time()))
             dong.append(f"            cửa sổ này reset sau {con // 60} phút")

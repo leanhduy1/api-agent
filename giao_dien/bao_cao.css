@@ -1,0 +1,84 @@
+:root {
+  --chu: #1b1b1b;
+  --nhat: #5c5c5c;
+  --vien: #cfcfcf;
+  --nen-bang: #f2f2f2;
+  --nen-code: #f6f6f4;
+  --lien-ket: #1f4e8c;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #ffffff;
+  color: var(--chu);
+  font: 15px/1.55 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+.trang { max-width: 860px; margin: 0 auto; padding: 40px 24px 64px; }
+
+header { border-top: 3px solid var(--chu); padding-top: 16px; margin-bottom: 28px; }
+h1 { font-size: 24px; margin: 0 0 14px; font-weight: 700; }
+h2 { font-size: 19px; margin: 36px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--vien); }
+h3 { font-size: 16px; margin: 0 0 10px; }
+h4 { font-size: 15px; margin: 16px 0 6px; }
+p { margin: 0 0 10px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 4px; }
+a { color: var(--lien-ket); }
+
+table { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 14px; }
+th, td { border: 1px solid var(--vien); padding: 6px 9px; text-align: left; vertical-align: top; }
+th { background: var(--nen-bang); font-weight: 600; }
+table.thong-tin th { width: 210px; }
+
+code { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 0.92em; }
+pre {
+  font-family: Consolas, "DejaVu Sans Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  background: var(--nen-code);
+  border: 1px solid var(--vien);
+  padding: 9px 11px;
+  margin: 6px 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sev { font-weight: 600; white-space: nowrap; }
+.nw { white-space: nowrap; }
+.sev-critical { color: #a01818; }
+.sev-high { color: #b34700; }
+.sev-medium { color: #8a6100; }
+.sev-low { color: #2a5aa0; }
+
+.lo-hong { border-top: 1px solid var(--vien); padding-top: 18px; margin-top: 22px; }
+ol.buoc > li > p { margin-bottom: 4px; }
+
+.van-agent code { font-size: 0.95em; }
+details { margin: 10px 0 4px; }
+summary { cursor: pointer; color: var(--nhat); }
+details .van-agent { color: #333333; font-size: 14px; margin-top: 8px; }
+
+.phu { color: var(--nhat); font-size: 13.5px; }
+.cuoi { margin-top: 40px; border-top: 1px solid var(--vien); padding-top: 10px; }
+.luu-y { border-left: 3px solid #b34700; padding: 6px 10px; background: #faf6f0; }
+
+@media (max-width: 640px) {
+  .trang { padding: 24px 16px 48px; }
+  table.thong-tin th { width: auto; }
+}
+
+@media print {
+  body { font-size: 11pt; }
+  .trang { max-width: none; padding: 0; }
+  .lo-hong { page-break-inside: avoid; }
+  h2 { page-break-after: avoid; }
+  a { color: var(--chu); text-decoration: none; }
+}
+
+table.ma-tran { font-size: 13px; }
+table.ma-tran td.o { text-align: center; white-space: nowrap; }
+table.ma-tran td.o-lo { font-weight: 600; }
+table.ma-tran td.o-chua { color: var(--nhat); }

@@ -1,0 +1,60 @@
+# Cấu hình môi trường cho Damn Vulnerable RESTaurant, mục tiêu thứ tư và là tập giữ kín **thứ hai**:
+#
+#     python -m agent run --spec targets/dvrestaurant/openapi.json --config configs/dvrestaurant.yaml
+#
+# **ĐỪNG chạy lệnh trên khi chưa được yêu cầu.** `eval/cham.py` khai app này trong `APP_GIU_KIN`,
+# và luật của tập giữ kín là mỗi lần nhìn là một lần tiêu. crAPI và expensr đã tiêu ở cổng E4 ngày
+# 18/10/2026, nên đây là tập giữ kín **duy nhất còn lại**.
+#
+# `base_url` phải khớp `servers` của đặc tả, tức `http://localhost:8091`, nếu không
+# `proxy/supervisor.check_base_url_in_scope` từ chối chạy. Dựng lab bằng
+# `./scripts/dung_lai_moi_truong.sh dvrestaurant`, nó dùng `targets/dvrestaurant/docker-compose.yml`
+# chứ compose của upstream: compose gốc chạy `privileged: true` cộng `SYS_ADMIN` và bind `0.0.0.0`.
+app: dvrestaurant
+base_url: http://localhost:8091
+
+# **Để trống có chủ ý.** App là FastAPI, và `skills/frameworks/` chưa có file nào cho FastAPI. Luật
+# của `ban_giao/docs/THEM_MUC_TIEU.md` nói `frameworks` **chỉ khai khi đã đo**: một skill framework
+# mang dấu nhận diện đo trên một app cụ thể, nên khai nó vì cùng tên framework là khai một điều chưa
+# kiểm. Và đo nó trên app này thì phải mở tập giữ kín, nên nó sẽ ở trạng thái này cho tới sau khi
+# app bị tiêu.
+frameworks: []
+
+# Trần lượt. Lấy 300 như expensr và VAmPI chứ tính riêng: 21 operation nên công thức
+# `max(300, 20 * so_operation)` của `tools/budget.py` ra đúng 300 cho ngân sách request, và trần
+# lượt giữ cùng bậc để một ô của app này so được về chi phí với ba app kia.
+max_turns: 300
+
+# **Danh tính seed của chính app**, đọc từ `targets/dvrestaurant-src/app/init.py`. Đây là credential
+# của lab, không phải của ai cả.
+#
+# `POST /token` của app là FastAPI `OAuth2PasswordRequestForm`, nên nó **chỉ** nhận
+# `application/x-www-form-urlencoded`. Đây là app đầu tiên trong repo cần chuyện đó, và nó là lý do
+# `LoginFlow.content_type` tồn tại từ 18/10/2026. Gửi JSON vào đó trả 422 kèm một thông điệp chỉ về
+# credential, tức nó đẩy người đọc đi sai chỗ.
+#
+# `CHEF_USERNAME` **không** dùng được làm danh tính: `init.py:23` đặt mật khẩu của nó bằng
+# `generate_random_secret()`, tức 32 ký tự ngẫu nhiên mỗi lần khởi tạo. Nên vai CHEF chỉ chạm được
+# qua `PUT /users/update_role`, và đó đúng là một dòng đáp án chứ một tiện ích.
+identities:
+  login:
+    path: /token
+    content_type: application/x-www-form-urlencoded
+    body:
+      username: "{username}"
+      password: "{password}"
+    token_path: [access_token]
+    header: "Bearer {token}"
+  identities:
+    # Hai danh tính cùng vai CUSTOMER, đây là cặp của phép đối chứng BOLA.
+    user1:
+      username: johndoe
+      password: password123
+    user2:
+      username: alicesmith
+      password: password456
+    # Vai EMPLOYEE, để thử BFLA. Vai này đọc được đơn của người khác theo thiết kế, nên nó là
+    # chiều đối chứng "chủ sở hữu thấy được" chứ chiều "người lạ thấy được".
+    employee:
+      username: Mike
+      password: kaylee123

@@ -61,7 +61,18 @@ MAX_OUTPUT = 6_000
 
 # Trần thời gian một lệnh, áp **bên trong** container bằng `timeout` của coreutils. Agent gõ được
 # `sleep 3600` hoặc một vòng lặp, và một run treo là một run mất hạn mức mà không ra số nào.
-EXEC_TIMEOUT = 60.0
+#
+# **60 lên 300 ngày 18/10/2026, cùng lô đổi ảnh sang Kali.** Trần 60 giây vừa với `curl` và một
+# đoạn Python, nhưng không vừa với công cụ quét: đo được một lượt `sqlmap --level=1` trên một tham
+# số bắn khoảng 90 request, và `nuclei -im openapi` trên một đặc tả hai mươi operation thì lâu hơn
+# thế. Để 60 là cài công cụ vào rồi chặn không cho dùng, tức đúng hình dạng "harness chặn" mà lô
+# này tồn tại để gỡ.
+#
+# **Cái mất, nói rõ:** một lệnh treo giờ đốt 5 phút thay vì 1 phút, và trần này là thứ duy nhất
+# chặn `sleep 3600`. Bù lại bằng hai chỗ khác: mô tả tool nói thẳng con số và dặn đặt `-rate`,
+# `-t`, `--threads`, `-timeout` cho vừa, còn ngân sách request thì vẫn đếm mọi request kể cả của
+# công cụ quét nên một lệnh dài không mua thêm được ngân sách nào.
+EXEC_TIMEOUT = 300.0
 
 # Client chờ lâu hơn trần bên trong bấy nhiêu giây. Bằng nhau cũng không đủ: `docker exec` mất một
 # ít thời gian khởi động, nên client sẽ hết giờ trong khi `timeout` bên trong chưa tới hạn, và mã
@@ -205,6 +216,30 @@ def build_run_command(settings: SandboxSettings) -> list[str]:
             lenh += ["-e", f"{ten}="]
     lenh.append(settings.image)
     return lenh
+
+
+def anh_id(image: str = DEFAULT_IMAGE, runner: Runner | None = None) -> str | None:
+    """Id của ảnh Docker đang mang tag `image`, hoặc `None` khi không đọc được.
+
+    **Vì sao cần, 19/10/2026.** `run.json` trước hôm nay **không ghi** ảnh sandbox: không tag, không
+    digest. Nên câu *"run này chạy ảnh nào"* phải chứng minh bằng một chuỗi năm bước đối chiếu mốc
+    thời gian, xem mục `[VỠ]` ngày 19/10/2026 trong `DECISIONS.md`. Chuỗi đó dùng được một lần cho
+    ba run đã biết, và không dùng được cho một ma trận nơi không ai ngồi tra từng mốc.
+
+    Dùng `.Id` chứ `.RepoDigests`: ảnh này dựng tại máy nên nó **không có** repo digest, và
+    `{{index .RepoDigests 0}}` ném trên một ảnh như vậy. `.Id` là băm nội dung của ảnh đã dựng, tức
+    đúng thứ cần.
+
+    Trả `None` chứ ném: đây là một trường ghi chép, và một run **không** được chết vì không đọc được
+    nó. Cùng lý lẽ với `_van_tay_dap_an` của `eval/ma_tran.py`.
+    """
+    chay = runner or _chay
+    try:
+        ma, out, _ = chay(["docker", "image", "inspect", image, "--format", "{{.Id}}"], 15.0)
+    except Exception:
+        return None
+    s = out.strip()
+    return s if ma == 0 and s else None
 
 
 def build_network_create_command(name: str) -> list[str]:

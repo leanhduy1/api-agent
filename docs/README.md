@@ -39,7 +39,7 @@ chúng**, và một đường dẫn chết trong chú thích thì khó chẩn h�
 
 Nội dung thật của chúng là tài liệu nội bộ của đồ án: kế hoạch, bảng ánh xạ sang phép kiểm, nhật ký
 chỗ làm khác Strix, và các lượt soát đáp án. **Bản giao không kèm chúng có chủ đích**, vì chúng là
-đồ nghiên cứu chứ phần của tool.
+đồ nghiên cứu chứ không phải phần của tool.
 
 Lời dẫn trong chú thích được giữ nguyên, cũng có chủ đích: nó cho biết một quyết định thiết kế có
 lý do ghi lại được, và lý do đó truy được nếu bạn hỏi nhóm làm đồ án.

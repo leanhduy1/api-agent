@@ -1,0 +1,57 @@
+{
+  "name": "full_v13",
+  "description": "16 khối trên tổng 16, lệch nhiều biến so với `full`.",
+  "blocks": [
+    "role",
+    "scope",
+    "spec_reasoning",
+    "method",
+    "resource_graph",
+    "identity",
+    "differential_testing",
+    "evidence",
+    "response_misreading",
+    "closure",
+    "severity",
+    "finding_granularity",
+    "coordination",
+    "reporting",
+    "budget",
+    "budget_discipline"
+  ],
+  "skills": [
+    "bola",
+    "broken_auth_jwt",
+    "mass_assignment",
+    "data_exposure",
+    "resource_consumption",
+    "bfla",
+    "business_flow",
+    "race_conditions",
+    "ssrf",
+    "misconfiguration",
+    "inventory",
+    "sql_injection",
+    "nosql_injection",
+    "file_upload"
+  ],
+  "frameworks": true,
+  "thay_skill": {
+    "misconfiguration": "v8/misconfiguration"
+  },
+  "chuyen_gia_ghi_de": {
+    "be_mat": {
+      "description": "Bề mặt lộ ra ngoài ý muốn",
+      "skills": [
+        "misconfiguration",
+        "inventory"
+      ]
+    },
+    "chi_phi": {
+      "description": "Chi phí tài nguyên của một request và của một chuỗi request",
+      "skills": [
+        "resource_consumption"
+      ]
+    }
+  }
+}

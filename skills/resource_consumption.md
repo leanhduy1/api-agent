@@ -61,6 +61,26 @@ trường không khai giới hạn. So thời gian phản hồi với request b�
 
 **6. Mở rộng lồng nhau.** Nếu có tham số `expand`, thử lồng nhiều tầng.
 
+**7. Biểu thức chính quy quay lui.** Một trường mà máy chủ **kiểm định dạng** là ứng viên: email,
+số điện thoại, URL, mã bưu chính, tên miền. Dấu hiệu nhận ra ở phía ngoài là response từ chối đúng
+trường đó kèm thông báo về định dạng, tức có một bộ kiểm đang chạy. Nếu bộ kiểm dùng một biểu thức
+có nhóm lồng nhau cộng dấu sao hoặc dấu cộng, thì một chuỗi **dài** và **lặp** làm nó quay lui theo
+hàm mũ, và lần gửi đó treo trong khi một giá trị hợp lệ trả lời ngay.
+
+Cách thử, và nó đòi kỷ luật về số đo chứ không chỉ một lần gửi:
+
+- dựng chuỗi theo nấc, ví dụ 1 nghìn, 10 nghìn, 100 nghìn ký tự lặp, và cho phần cuối chuỗi **không
+  khớp** định dạng. Một chuỗi khớp hoàn toàn thì bộ kiểm trả lời ngay, nó không quay lui
+- **đo thời gian ít nhất ba lần mỗi bên** rồi nêu cả ba số. Một lần chậm không phân biệt được với
+  một lần mạng lag, xem `response_misreading.md`
+- một lần gửi **treo** vẫn là bằng chứng: lấy `request_id` của nó bằng `evidence_timeout` rồi để
+  trống `response_id`
+
+**Vì sao mục này có:** ba lượt chạy ngày 13/10/2026 trên một app **có** lỗ hổng loại này đều trượt
+nó, và phép đếm trên ba kho bằng chứng cho thấy chuỗi dài nhất từng gửi vào trường email là **32 ký
+tự**, trong khi cả ba đều đã thấy response từ chối định dạng. Tức agent chạm đúng bộ kiểm rồi đi
+qua, vì không có dòng nào trong kho tri thức gọi tên lớp lỗi này.
+
 ## Đọc kết quả
 
 **Tính là bằng chứng:**
@@ -96,7 +116,9 @@ trường không khai giới hạn. So thời gian phản hồi với request b�
 - `operation_key`: khoá của operation
 - `parameter`: tên tham số điều khiển số lượng, ví dụ `limit`. Để trống nếu lỗ hổng là
   thiếu hạn mức số lần gọi chứ không gắn với tham số nào
-- `request_id` và `response_id`: lần gửi vượt trần, hoặc lần gửi cuối của loạt
+- `request_id` và `response_id`: lần gửi vượt trần, hoặc lần gửi cuối của loạt. **Nếu lần gửi đó
+  treo**, tức mục tiêu không trả lời trong trần thời gian, thì không có `response_id`: lấy
+  `request_id` bằng `evidence_timeout` và **để trống** `response_id`
 - `control_request_id` và `control_response_id`: lần gửi giá trị bình thường, cùng danh tính
 - `differential`: **số đếm được**. Bao nhiêu phần tử trả về so với bao nhiêu yêu cầu, hoặc
   bao nhiêu lần gọi liên tiếp không bị chặn. Lớp này đo bằng số, nên `differential` không có

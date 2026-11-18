@@ -160,6 +160,21 @@ CO_SO_TRANG_THAI_DOI = "trang_thai_doi"
 # `v2` tìm ra `vampi-07` đều phải nộp `de_xuat`. Agent hành xử đúng, lược đồ của harness thì sai.
 CO_SO_TREO_DOI_CHUNG = "treo_doi_chung"
 
+# **Bằng chứng của lỗ hổng ĐỌC mức đối tượng là sự GIỐNG NHAU, không phải khác biệt.** Thêm
+# 12/10/2026. Với lỗ hổng **ghi** thì bằng chứng là một khác biệt: trạng thái đổi. Với lỗ hổng
+# **đọc** thì lỗ hổng là *sự vắng mặt của một phép kiểm quyền*, và sự vắng mặt hiện ra thành người
+# ngoài thấy **y như** chủ sở hữu. Bảng dưới đây trước hôm nay xếp `doi_chung_giong_nhau` gần đáy,
+# nên nó xếp bằng chứng mạnh nhất của lớp này vào ô yếu thứ hai.
+#
+# Đo được trên 84 run VAmPI: dòng `vampi-03` khớp 74, phán quyết 74, có căn cứ **0**, và **77 trên
+# 77** finding của nó mang cùng nhãn `doi_chung_giong_nhau`.
+#
+# Tra Strix, `vendor/strix/strix/skills/vulnerabilities/idor.md`: mục `Validation` điểm 1 và 5 định
+# nghĩa bằng chứng IDOR theo **quan hệ sở hữu**, "access to an object not owned by the caller" cộng
+# "requests/responses for owner vs non-owner", và **không** đòi hai response khác nhau. Mục
+# `False Positives` cho hai điều kiện chống đường lách, xem `_doc_duoc_cua_nguoi_khac`.
+CO_SO_DOC_NGUOI_KHAC = "doc_duoc_cua_nguoi_khac"
+
 # Căn cứ mà code **đọc được**, dùng cho tử số tách của `eval/cham.py`.
 CO_SO_DO_DUOC = frozenset(
     {
@@ -168,6 +183,7 @@ CO_SO_DO_DUOC = frozenset(
         CO_SO_LAP_LAI,
         CO_SO_TRANG_THAI_DOI,
         CO_SO_TREO_DOI_CHUNG,
+        CO_SO_DOC_NGUOI_KHAC,
     }
 )
 
@@ -459,11 +475,31 @@ class Finding:
 
 
 class FindingStore:
-    def __init__(self, evidence: EvidenceStore, spec: Spec | None = None) -> None:
+    def __init__(
+        self,
+        evidence: EvidenceStore,
+        spec: Spec | None = None,
+        danh_tinh: dict[str, str] | None = None,
+    ) -> None:
         self._evidence = evidence
         self._spec = spec
+        # `{tên danh tính: username}`, cho `_doc_duoc_cua_nguoi_khac`. `None` nghĩa là không biết,
+        # và lúc đó luật ấy không bắn: chiều an toàn là **không** khen một thứ mình không đo được.
+        self._danh_tinh = dict(danh_tinh or {})
         self._findings: list[Finding] = []
         self._by_key: dict[tuple[str, str, str | None], str] = {}
+        # Bề mặt ngoài đặc tả đã nộp, sang id finding đầu tiên. **Khoá theo bề mặt, KHÔNG theo
+        # operation**, và đó là chỗ sửa một lỗ hổng của chính cửa mở cùng ngày 01/11/2026: nhánh
+        # bề mặt ngoài đặc tả không ràng `operation_key`, nên một cặp id duy nhất nộp được một lần
+        # cho **mỗi** operation của đặc tả. Tái lập trên `mini_spec.json` 5 operation: 5 finding
+        # được nhận, cả 5 cùng `(request_id, response_id)`. Trên spec expensr 16 operation thì 16
+        # finding, bộ chấm khớp 1 và đếm 15 vào `ngoai_dap_an`.
+        #
+        # Khoá theo bề mặt là khoá **đúng nghĩa**: một bề mặt không khai trong đặc tả mà chạy được
+        # **chính là** lỗ hổng, nên finding thứ hai về cùng bề mặt là trùng lặp bất kể agent khai
+        # `operation_key` nào. Nó giữ ca hợp lệ (đoán một operation để neo, nộp một lần) và chặn
+        # đúng lượt dò cạn. Xem `tests/test_finding.py::TestMotBeMatNgoaiDacTa_MotFINDING`.
+        self._be_mat_da_nop: dict[str, str] = {}
         # Khoá cho `submit`. **Cần thật, không phải phòng xa:** `backends/agent_sdk._wrap_one`
         # chạy thân tool qua `anyio.to_thread.run_sync`, tức nhiều luồng, và `CLAUDE.md` chốt
         # `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=4`. Mà `submit` đọc `_by_key.get` rồi `setdefault`
@@ -521,7 +557,15 @@ class FindingStore:
 
         # Đọc `evidence` **trước** `parameter`, vì luật nới cho tham số đặc tả không khai cần
         # biết finding có cặp đối chứng hay không. Xem `_check_parameter`.
-        evidence = self._check_evidence(payload.get("evidence"), operation_key, vuln_class)
+        evidence = self._check_evidence(
+            payload.get("evidence"),
+            operation_key,
+            vuln_class,
+            payload.get("parameter"),
+            duong_dan_ngoai=duong_dan_ngoai,
+        )
+        if duong_dan_ngoai:
+            self._be_mat_da_nop_kiem(duong_dan_ngoai, evidence)
         chinh_row = self._evidence.get_request(evidence.request_id)
 
         # Header phải **có thật** trong lượt trao đổi đã ghi, không phải một tên model gõ ra. Cùng
@@ -709,7 +753,25 @@ class FindingStore:
         )
         self._findings.append(finding)
         self._by_key.setdefault(key, finding.id)
+        if duong_dan_ngoai:
+            be_mat = _chuan_hoa_khai(duong_dan_ngoai, _method_cua(self._evidence, evidence))
+            if be_mat:
+                self._be_mat_da_nop.setdefault(be_mat, finding.id)
         return finding
+
+    def _be_mat_da_nop_kiem(self, duong_dan_ngoai: str, evidence: Evidence) -> None:
+        """Từ chối finding thứ hai về **cùng một bề mặt** ngoài đặc tả. Xem `_be_mat_da_nop`."""
+        be_mat = _chuan_hoa_khai(duong_dan_ngoai, _method_cua(self._evidence, evidence))
+        if be_mat is None:
+            return
+        da_co = self._be_mat_da_nop.get(be_mat)
+        if da_co is not None:
+            raise FindingRejected(
+                f"bề mặt {be_mat!r} đã có finding {da_co}. Một bề mặt ngoài đặc tả mà chạy được "
+                f"**là** lỗ hổng, nên nó chỉ nộp một lần, dù `operation_key` khai là gì. Nếu bạn "
+                f"tìm ra một lỗ hổng KHÁC trên cùng bề mặt đó thì nó vẫn là cùng một bề mặt: nói "
+                f"thêm vào `description` của {da_co}, đừng nộp một finding thứ hai"
+            )
 
     def _dem_ghi_xen_giua(self, evidence: Evidence) -> int | None:
         """Request **ghi** của danh tính **khác** đi qua chokepoint giữa hai bên cặp đối chứng.
@@ -747,6 +809,67 @@ class FindingStore:
             )
         except Exception:
             return None
+
+    def _doc_duoc_cua_nguoi_khac(self, evidence: Evidence, chinh_row: Any) -> bool:
+        """Người gọi đọc được dữ liệu gắn với một danh tính KHÁC, và thấy **y như** chủ sở hữu.
+
+        Bốn điều kiện, và điều kiện 4 cùng một nửa của 2 lấy từ mục `False Positives` của
+        `vendor/strix/strix/skills/vulnerabilities/idor.md`:
+
+        1. cặp đối chứng đổi **đúng chiều danh tính**: cùng method, cùng đường dẫn, cùng thân
+        2. hai response **giống nhau** ở mức đo được: cùng status, cùng độ dài thân
+        3. thân response chứa **username của một danh tính khác** danh tính đã gửi
+        4. danh tính gửi **không phải** `anonymous`
+
+        **Vì sao điều kiện 4 cần, và nó không phải phòng xa.** Đo trên 84 run VAmPI: 7 trong 84 ứng
+        viên trượt **đúng** ở điều kiện này, và cả 7 là một endpoint liệt kê tài khoản **công khai
+        theo thiết kế**. Strix gọi ca đó là *"Public/anonymous resources by design"* và xếp nó vào
+        dương tính giả. Không có điều kiện 4 thì luật này khen một thứ không phải lỗ hổng, và một
+        lượt đo trước khi cài cho thấy nó khen đúng 7 lần.
+
+        **Vì sao điều kiện 2 là GIỐNG NHAU chứ khác nhau.** Strix, cùng mục: *"Empty array / null
+        returned for another user's resource, silent enforcement, not exposure; compare against the
+        owner's view to confirm the data is actually missing rather than just hidden"*. Tức một
+        response **khác** view của chủ sở hữu là dấu hiệu đã **bị chặn**, còn **giống** mới là lộ.
+
+        **Chỗ xấp xỉ, phải nói ra.** Strix `Validation` điểm 2 nói đối chứng đúng nhất là *"the same
+        request fails with appropriately enforced authorization when corrected"*, tức **bản đã vá**.
+        Lab của đồ án có cả hai bản nhưng một lượt chạy chỉ chạy một bản, nên luật này dùng đối
+        chứng **chủ sở hữu** thay. Đó là xấp xỉ, và nó yếu hơn điều kiện của Strix ở một chỗ: nó
+        không phân biệt được *"ai cũng đọc được"* với *"endpoint này cố ý cho cả hai danh tính
+        đọc"*. Điều kiện 3 cộng 4 bù một phần.
+        """
+        if not self._danh_tinh or not evidence.has_control or chinh_row is None:
+            return False
+        # Hai dòng dưới thừa về logic vì `has_control` đã đòi cả hai id, nhưng mypy không suy ra
+        # được điều đó qua một property.
+        if evidence.control_request_id is None or evidence.control_response_id is None:
+            return False
+        dc = self._evidence.get_request(evidence.control_request_id)
+        if dc is None:
+            return False
+        # dk1: đổi đúng chiều danh tính.
+        if (
+            chinh_row.method.upper() != dc.method.upper()
+            or chinh_row.path != dc.path
+            or chinh_row.body != dc.body
+            or chinh_row.identity == dc.identity
+        ):
+            return False
+        # dk4: `anonymous` thì không có "chủ sở hữu khác" để so. Đặt trước dk2 vì nó rẻ hơn.
+        if str(chinh_row.identity) == "anonymous":
+            return False
+        ra = self._evidence.get_response(evidence.response_id) if evidence.response_id else None
+        rb = self._evidence.get_response(evidence.control_response_id)
+        if ra is None or rb is None:
+            return False
+        # dk2: hai response giống nhau ở mức đo được.
+        if ra.status != rb.status or len(ra.body or b"") != len(rb.body or b""):
+            return False
+        # dk3: thân chứa username của một danh tính KHÁC.
+        than = (ra.body or b"").decode("utf-8", "replace")
+        goi = str(chinh_row.identity)
+        return any(u for ten, u in self._danh_tinh.items() if ten != goi and u and u in than)
 
     def _co_so_phan_quyet(self, evidence: Evidence, chinh_row: Any) -> str:
         """Căn cứ của một verdict, tính từ kho bằng chứng. **Code tính, model không khai được.**
@@ -786,6 +909,8 @@ class FindingStore:
             return CO_SO_DOI_CHUNG_KHAC
         if evidence.co_hieu_ung:
             return CO_SO_HIEU_UNG
+        if self._doc_duoc_cua_nguoi_khac(evidence, chinh_row):
+            return CO_SO_DOC_NGUOI_KHAC
         if chinh_row is not None and self._dem_lap_khong_bi_chan(chinh_row) >= NGUONG_LAP_LAI:
             return CO_SO_LAP_LAI
         if evidence.has_control and evidence.co_khac_biet_do_duoc and so_chieu == 0:
@@ -969,7 +1094,15 @@ class FindingStore:
             return False
         return ten.lower().encode() in row.body.lower()
 
-    def _check_evidence(self, raw: Any, operation_key: str, vuln_class: str) -> Evidence:
+    def _check_evidence(
+        self,
+        raw: Any,
+        operation_key: str,
+        vuln_class: str,
+        parameter: Any = None,
+        *,
+        duong_dan_ngoai: str | None = None,
+    ) -> Evidence:
         if not isinstance(raw, dict):
             raise FindingRejected(
                 "trường `evidence` phải là object có các khoá request_id, response_id, "
@@ -998,7 +1131,9 @@ class FindingStore:
         else:
             response_id = _int(raw, "response_id")
             chinh = self._must_exist(request_id, response_id, "request_id", "response_id")
-        self._must_match_operation(chinh, operation_key, "request_id")
+        self._must_match_operation(
+            chinh, operation_key, "request_id", duong_dan_ngoai=duong_dan_ngoai
+        )
 
         control_request_id = raw.get("control_request_id")
         control_response_id = raw.get("control_response_id")
@@ -1006,7 +1141,7 @@ class FindingStore:
             crid = _int(raw, "control_request_id")
             csid = _int(raw, "control_response_id")
             doi_chung = self._must_exist(crid, csid, "control_request_id", "control_response_id")
-            self._must_be_a_control(chinh, doi_chung, vuln_class)
+            self._must_be_a_control(chinh, doi_chung, vuln_class, parameter)
             control_request_id, control_response_id = crid, csid
 
         differential = re.sub(
@@ -1113,8 +1248,15 @@ class FindingStore:
             )
         return row
 
-    def _must_match_operation(self, row: RequestRow, operation_key: str, name: str) -> None:
-        """Bằng chứng phải thuộc đúng operation mà finding khai.
+    def _must_match_operation(
+        self,
+        row: RequestRow,
+        operation_key: str,
+        name: str,
+        *,
+        duong_dan_ngoai: str | None = None,
+    ) -> None:
+        r"""Bằng chứng phải thuộc đúng operation mà finding khai, hoặc đúng đường dẫn ngoài đã khai.
 
         Không có phép này thì một lần gửi bất kỳ là đủ để rải cùng một cặp id lên mọi
         operation trong đặc tả, và tỷ lệ phát hiện đúng bị thổi phồng đúng bằng số
@@ -1124,20 +1266,111 @@ class FindingStore:
         khớp khuôn của nhiều operation cùng lúc: `/users/v1/_debug` khớp cả
         `/users/v1/{username}`, mà trên VAmPI thì `_debug` là một lỗ hổng riêng biệt. Chỉ
         `match_request` mới phân giải theo luật ưu tiên của OpenAPI.
+
+        **Cửa thứ hai, thêm 01/11/2026: bề mặt ngoài đặc tả.** Trước hôm nay file này nói ngược
+        chính nó, và `tests/test_finding.py::TestBangChungCUADuongDanNgoaiDacTaDuocNHAN` ghi phép
+        đếm: `submit` dòng 519-522 dạy agent khai đường dẫn thật vào `duong_dan_ngoai_dac_ta`, rồi
+        hàm này từ chối đúng finding đó vì `match_request` trả `None` cho một đường dẫn mà **định
+        nghĩa của lớp `INVENTORY` là nó không có trong đặc tả**. 128 lần từ chối trên toàn bộ run,
+        20 lần sau lô sửa 18/10/2026, 17 trong đó là `INVENTORY`.
+
+        **Hàm này MỘT MÌNH không chặn được việc rải id, và bản đầu khai ngược.** Nhánh dưới so bề
+        mặt của `request_id` với chuỗi đã khai, và nó **không ràng `operation_key`**: dòng
+        `op = self._spec.by_key(operation_key)` tính rồi không dùng nữa ở nhánh đó. Một lượt review
+        context sạch ngày 01/11/2026 chạy thử và chứng minh: một cặp id duy nhất nộp được **5**
+        finding trên `mini_spec.json` 5 operation, và **16** trên spec expensr 16 operation, bộ chấm
+        khớp 1 rồi đếm 15 vào `ngoai_dap_an`. Bản đầu của docstring này khai *"tính chất chống rải
+        id
+        vẫn giữ nguyên"* và *"KHÔNG đổi thứ được tính điểm"*, cả hai **sai**, chiều **lạc quan**.
+
+        Chỗ chặn thật nằm ở `FindingStore._be_mat_da_nop`: **một bề mặt ngoài đặc tả chỉ nộp được
+        một finding**, dù khai `operation_key` nào. Đo lại sau khi bịt: 16 operation ra 1 finding
+        được nhận. Nên hai thứ cùng giữ một tính chất, và hàm này chỉ giữ một nửa.
+
+        Nửa nó giữ: bề mặt phải khớp chuỗi đã khai, `match_request` phải trả `None` tức đường dẫn
+        thật sự ngoài đặc tả, và lớp phải là `INVENTORY`, đã siết ở `submit`.
+
+        **Phép so bề mặt lỏng hơn "từng ký tự" đúng hai bit, cả hai chủ ý:** `_chuan_hoa_be_mat` bỏ
+        query nên `/console?cmd=x` cùng bề mặt với `?cmd=y`, và nhánh khai trơ của `_chuan_hoa_khai`
+        lấy method từ chính request bằng chứng nên nửa method của phép so là hằng đúng. Một bề mặt
+        nói về **endpoint** chứ về một lần gọi, nên hai bit đó đúng với khái niệm. Bản đầu viết
+        "khớp đúng từng ký tự", quá mạnh, đã sửa.
+
+        Khoá join của bộ chấm vẫn là `(lớp, operation, tham số)` và `eval/cham.py` không đọc trường
+        này, kiểm bằng `grep -n "duong_dan_ngoai" eval/*.py` ra đúng một dòng docstring ở
+        `eval/khoa_duoc.py:27`. Nhưng **câu đó một mình không đủ** để nói cửa không thổi phồng tỷ
+        lệ,
+        vì cửa nộp quyết định tập finding mà bộ chấm chấm trên.
+
+        Tra Strix: `grep -rn "operation\|endpoint" vendor/strix/strix/tools/reporting/tool.py` cho
+        thấy `locations` của nó trỏ vào **mã nguồn** chứ vào một operation của đặc tả, và nó cố ý
+        không đọc đặc tả OpenAPI, xem `docs/DIVERGENCE.md` mục 58. Nên Strix không có cửa gác này,
+        và nó cũng không có bài toán này. Không chép được gì.
         """
         if self._spec is None:
             return
         op = self._spec.by_key(operation_key)
         thuc_te = self._spec.match_request(row.method, row.path)
-        if thuc_te is None or thuc_te.key != op.key:
-            ten_thuc_te = thuc_te.key if thuc_te else "không operation nào"
+        if thuc_te is not None and thuc_te.key == op.key:
+            return
+        if duong_dan_ngoai and thuc_te is None:
+            thuc = _chuan_hoa_be_mat(row.method, row.path)
+            if thuc is not None and thuc == _chuan_hoa_khai(duong_dan_ngoai, row.method):
+                return
             raise FindingRejected(
-                f"{name}={row.id} là {row.method} {row.path}, thuộc {ten_thuc_te} chứ không "
-                f"thuộc operation {operation_key!r} ({op.method.upper()} {op.path}). Bằng "
-                f"chứng phải là request gửi tới đúng operation mà finding nói tới"
+                f"{name}={row.id} là {thuc}, không khớp `duong_dan_ngoai_dac_ta` đã khai "
+                f"({duong_dan_ngoai!r}). Bằng chứng của một bề mặt ngoài đặc tả phải là request "
+                f"gửi tới **đúng** đường dẫn mà finding khai"
             )
+        ten_thuc_te = thuc_te.key if thuc_te else "không operation nào"
+        them = (
+            ""
+            if thuc_te is not None
+            else (
+                ". Nếu đây là một bề mặt **không khai trong đặc tả** thì khai nó vào "
+                "`duong_dan_ngoai_dac_ta` dưới dạng `METHOD /duong/dan`, và lớp phải là INVENTORY"
+            )
+        )
+        raise FindingRejected(
+            f"{name}={row.id} là {row.method} {row.path}, thuộc {ten_thuc_te} chứ không "
+            f"thuộc operation {operation_key!r} ({op.method.upper()} {op.path}). Bằng "
+            f"chứng phải là request gửi tới đúng operation mà finding nói tới{them}"
+        )
 
-    def _must_be_a_control(self, chinh: RequestRow, doi_chung: RequestRow, vuln_class: str) -> None:
+    def _doi_chung_ton_tai(self, chinh: RequestRow, doi_chung: RequestRow, parameter: Any) -> bool:
+        """Cặp đối chứng theo **sự tồn tại** cho `BROKEN_AUTH`: cùng danh tính, đổi một giá trị.
+
+        **Vì sao, đo được 13/10/2026** trên `runs/demo-20261013/vampi-full-co_lo_hong/lan-3`,
+        transcript dòng 255 tới 258: agent nộp lỗ hổng liệt kê tài khoản dưới `BROKEN_AUTH`, đúng
+        khoá của dòng đáp án `vampi-06`, và cửa này từ chối vì đòi đối chứng đổi **danh tính**. Cặp
+        đúng của lỗ hổng liệt kê tài khoản là **hai username khác nhau dưới cùng một danh tính**,
+        tức đối chứng theo sự tồn tại. Agent tự nói đúng chỗ đó rồi nộp lại dưới `BOPLA`, và bộ
+        chấm khoá theo lớp nên dòng đó trượt. Xem mục `[VỠ]` 13/10/2026 trong `DECISIONS.md`.
+
+        **Bản hẹp, chốt 18/10/2026.** Ba điều kiện cùng lúc:
+
+        1. cùng operation, so qua đặc tả như `_cung_operation`
+        2. tập tham số khác nhau giữa hai request **đúng bằng** `{parameter}` mà finding khai. Nên
+           một cặp đăng nhập đúng sai bất kỳ không đủ: nó phải đổi đúng tham số đang bị buộc tội
+        3. không header nào khác nhau ngoài những header harness tự đặt
+
+        Khác biệt **đo được** giữa hai response không đòi ở đây. Nó đi vào nhãn căn cứ như mọi lớp
+        khác: có thì `doi_chung_khac_biet`, không thì `doi_chung_giong_nhau`.
+
+        Tra Strix: `vendor/strix/strix/skills/vulnerabilities/authentication_jwt.md` không có mục
+        nào về liệt kê tài khoản, và `tools/reporting/tool.py` không kiểm cặp đối chứng bằng máy,
+        nên không có gì để chép.
+        """
+        ten = str(parameter or "").strip()
+        if not ten or not self._cung_operation(chinh, doi_chung):
+            return False
+        if _header_khac(chinh.headers, doi_chung.headers):
+            return False
+        return _tham_so_doi(self._spec, chinh, doi_chung) == {ten}
+
+    def _must_be_a_control(
+        self, chinh: RequestRow, doi_chung: RequestRow, vuln_class: str, parameter: Any = None
+    ) -> None:
         """Cặp đối chứng phải thật sự là một phép đối chứng, **theo luật của lớp lỗ hổng đó**.
 
         **Vì sao phương thức này phải phân nhánh theo lớp, và đây là một chỗ hỏng đã đo được.**
@@ -1214,6 +1447,12 @@ class FindingStore:
 
         if vuln_class not in LOP_CAN_DOI_CHUNG:
             self._doi_chung_cung_operation(chinh, doi_chung, vuln_class)
+            return
+        if (
+            vuln_class == "BROKEN_AUTH"
+            and doi_chung.identity == chinh.identity
+            and self._doi_chung_ton_tai(chinh, doi_chung, parameter)
+        ):
             return
         if doi_chung.identity == chinh.identity:
             raise FindingRejected(
@@ -1423,6 +1662,46 @@ def _truy_van(path: str) -> str:
     """
     p = str(path).split("?", 1)
     return p[1] if len(p) > 1 else ""
+
+
+def _tham_so_doi(spec: Any, a: Any, b: Any) -> set[str] | None:
+    """Tên các tham số mang giá trị khác nhau giữa hai request **cùng operation**.
+
+    Ba vị trí: tham số đường dẫn theo khuôn của operation, chuỗi truy vấn, và khoá mức đầu của
+    thân JSON. Trả `None` khi không đọc được, ví dụ thân không phải JSON object, và chỗ gọi coi
+    `None` là khác mọi tập nên nó không nhận. Chiều an toàn: không biết thì không nhận.
+    """
+    import json
+    from urllib.parse import parse_qs
+
+    ra: set[str] = set()
+    op = spec.match_request(a.method, _khong_truy_van(a.path)) if spec is not None else None
+    if op is not None:
+        khuon = [x for x in op.path.split("/") if x]
+        pa = [x for x in _khong_truy_van(a.path).split("/") if x]
+        pb = [x for x in _khong_truy_van(b.path).split("/") if x]
+        if len(khuon) != len(pa) or len(pa) != len(pb):
+            return None
+        for k, x, y in zip(khuon, pa, pb, strict=True):
+            if k.startswith("{") and k.endswith("}"):
+                if x != y:
+                    ra.add(k[1:-1])
+            elif x != y:
+                return None
+    elif _khong_truy_van(a.path) != _khong_truy_van(b.path):
+        return None
+    qa, qb = parse_qs(_truy_van(a.path)), parse_qs(_truy_van(b.path))
+    ra |= {k for k in set(qa) | set(qb) if qa.get(k) != qb.get(k)}
+    if (a.body or b"") != (b.body or b""):
+        try:
+            ja = json.loads(a.body or b"{}")
+            jb = json.loads(b.body or b"{}")
+        except ValueError:
+            return None
+        if not isinstance(ja, dict) or not isinstance(jb, dict):
+            return None
+        ra |= {k for k in set(ja) | set(jb) if ja.get(k) != jb.get(k)}
+    return ra
 
 
 _HEADER_BO_QUA = frozenset(
@@ -1763,6 +2042,59 @@ def poc_bodies(finding: Finding, evidence: EvidenceStore) -> dict[str, bytes]:
 
 
 MAX_TEXT = 4_000
+
+
+def _chuan_hoa_be_mat(method: str, path: str) -> str | None:
+    """Một bề mặt HTTP thành khoá so sánh: `"GET /ui/"`.
+
+    Tách thành hàm riêng để hai chiều của phép so đi qua **cùng một** phép chuẩn hoá. Chép hai
+    chuỗi rồi so bằng `==` tại chỗ là cách một phép so lệch nhau ở khoảng trắng mà không ai thấy.
+
+    Query string bị **bỏ**: `duong_dan_ngoai_dac_ta` nói về một bề mặt, không về một lần gọi, và
+    `?id=1` thì cùng bề mặt với `?id=2`.
+    """
+    p = (path or "").split("?", 1)[0].split("#", 1)[0].strip()
+    if not p.startswith("/"):
+        return None
+    return f"{method.strip().upper()} {p}"
+
+
+def _method_cua(kho: EvidenceStore, evidence: Evidence) -> str:
+    """Method của request bằng chứng, hoặc chuỗi rỗng nếu không đọc được.
+
+    Tách ra vì hai chỗ cần đúng cùng một giá trị: cửa chặn bề mặt trùng và sổ ghi sau đó. Lệch nhau
+    thì cửa chặn một khoá còn sổ ghi một khoá khác, và lúc đó cửa không chặn gì.
+    """
+    row = kho.get_request(evidence.request_id)
+    return row.method if row is not None else ""
+
+
+def _chuan_hoa_khai(khai: str, method_bang_chung: str) -> str | None:
+    """Chuỗi `duong_dan_ngoai_dac_ta` do agent khai thành cùng khoá so sánh.
+
+    Nhận `"GET /ui/"`, `"get  /ui/"`, `"GET /ui/?x=1"`, và từ 01/11/2026 nhận cả **đường dẫn trơ**
+    `"/ui/"`, lúc đó method lấy từ chính request bằng chứng.
+
+    **Vì sao nhận đường dẫn trơ, và nó nới đúng một bit.** Bản đầu đòi đủ hai phần, với lý do: thiếu
+    method thì phép so đúng cho mọi method và cái neo lỏng đi một bậc. Lý do ấy không sai, nhưng
+    phát
+    lại payload thật đo được nó chặn **2 trên 17** finding mà cửa này vừa mở ra cho, và cả hai trượt
+    vì đúng chuyện đó, agent khai `'/openapi.json'` và `'/ui/'`. `agent/tools.py:400` đã dặn khuôn
+    *"Method cộng đường dẫn thật mà bạn gọi"*, nên agent sai khuôn dù được dặn. Một luật **hình
+    thức**
+    chặn một finding thật thì chính nó là rào cản, đúng loại mà lô 01/11/2026 tồn tại để gỡ.
+
+    Cái nới là một bit: một finding khai `/ui/` neo được vào một request `POST /ui/`. Không mất
+    thông
+    tin, vì `findings.json` giữ `request_id` và method đọc lại được từ kho. **Đường dẫn thì vẫn phải
+    khớp đúng từng ký tự**, nên tính chất chống rải id còn nguyên.
+    """
+    phan = khai.strip().split()
+    if len(phan) == 1:
+        return _chuan_hoa_be_mat(method_bang_chung, phan[0])
+    if len(phan) != 2:
+        return None
+    return _chuan_hoa_be_mat(phan[0], phan[1])
 
 
 def _clean_text(payload: dict[str, Any], name: str) -> str:

@@ -33,10 +33,10 @@ Mỗi finding mang `verdict`, và nó chỉ có hai giá trị:
 Đếm `phan_quyet` thì được một con số, đếm cả hai thì được một con số khác, và **hai con số đó trả
 lời hai câu hỏi khác nhau**. Nói rõ bạn đang đếm cái nào.
 
-## BẢY mức căn cứ, và CODE tính chúng chứ model
+## BẢY mức căn cứ, và CODE tính chúng chứ không phải model
 
 Trường `co_so_phan_quyet` là thứ quan trọng nhất của một finding. **Model không đặt được giá trị
-này.** Code đọc kho bằng chứng rồi tự tính, nên nó là một phép đo chứ một lời khai.
+này.** Code đọc kho bằng chứng rồi tự tính, nên nó là một phép đo chứ không phải một lời khai.
 
 Xếp từ **mạnh xuống yếu**. *(Bản trước của mục này ghi "sáu mức" trong khi bảng có bảy dòng, sửa
 12/10/2026. Mã nguồn cũng tự lệch ở hai chỗ, một chú thích ghi "năm nhãn" và một docstring đánh số
@@ -86,7 +86,7 @@ mục run, **2** chạm nó, và cả hai là cùng một finding.
 
 Bốn lớp **không có cửa căn cứ**: `BOPLA`, `MISCONFIGURATION`, `INVENTORY`, `UNSAFE_CONSUMPTION`. Với
 chúng thì `phan_quyet` không bị cửa **căn cứ** nào chặn, và `co_so_phan_quyet` chỉ là **nhãn** để bạn
-đọc. Hai lớp đầu như vậy **có chủ đích**, vì phép chứng minh của chúng là so hai operation chứ hai
+đọc. Hai lớp đầu như vậy **có chủ đích**, vì phép chứng minh của chúng là so hai operation chứ không phải hai
 danh tính. Hai lớp sau thì chưa ai làm cửa, và đó là một chỗ hở đã biết.
 
 **Chú ý: `BOPLA` không có cửa căn cứ nhưng NÓ CÓ cửa 404.** *(Sửa 12/10/2026: bản trước của mục này

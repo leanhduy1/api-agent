@@ -132,6 +132,21 @@ main() {
       mt_bao "crapi: base_url khop cong compose, giao cho dung_lai_moi_truong.sh"
       "$ROOT/scripts/dung_lai_moi_truong.sh" crapi
       ;;
+    dvrestaurant)
+      # **Cung hinh dang voi crapi, va phai khai tuong minh.** `dung_lai_dvrestaurant` khong doc
+      # bien `VULNERABLE` o dau ca, vi app nay khong co ban da va: upstream chi co mot ban, va cac
+      # muc lo hong cua no bat tat bang `app/tests/vulns/` chu bang mot co moi truong.
+      #
+      # Neu de nhanh `*)` o duoi nhan app nay thi `--ban da_va` se dung **ban co lo hong**, bo cham
+      # cham theo `da_va`, va ca ma tran bao 0 lan hong. Do dung su co da xay ra voi crapi truoc
+      # 04/10/2026, ghi ngay tren.
+      if [ "$ban" != co_lo_hong ]; then
+        mt_hong "dvrestaurant khong co ban da va. Mot ma tran --ban $ban tren app nay se do ban CO LO HONG ma cham theo $ban"
+        return 1
+      fi
+      mt_bao "dvrestaurant: base_url khop cong compose, giao cho dung_lai_moi_truong.sh"
+      "$ROOT/scripts/dung_lai_moi_truong.sh" dvrestaurant
+      ;;
     *)
       # expensr dựng bằng `docker compose` của chính nó, và `base_url` đã khớp cổng compose sẵn,
       # nên không cần container riêng. Giao lại cho kịch bản của làn B, và nó **có** đọc

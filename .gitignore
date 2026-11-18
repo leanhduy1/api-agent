@@ -23,8 +23,13 @@ runs/
 
 # CA cert của mitmproxy, sinh ra ở từng máy. `make sandbox` chép vào.
 sandbox/certs/
-targets/vampi-src/
-targets/crapi-src/
+# Mã nguồn upstream của các app lab, tải về để rút đáp án. Không thuộc repo, và ruff cũng bỏ
+# qua chúng qua `extend-exclude` trong `pyproject.toml`.
+targets/*-src
 
 # worktree tạm của phiên Claude Code, không thuộc repo
 .claude/worktrees/
+
+# Hồ sơ quét do `api-agent init` sinh. Mật khẩu mặc định nằm ở biến môi trường, nhưng người
+# dùng có thể gõ mật khẩu rõ vào, nên không để thư mục này lọt vào commit. Xem mục 401 `DECISIONS.md`.
+profiles/

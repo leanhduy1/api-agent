@@ -74,6 +74,7 @@ def cham_thu_muc(run_dir: Path, *, app: str, ban: Ban) -> KetQuaCham:
         ban=ban,
         skills=_skills_cua_run(run_dir),
         stop_reason=run.get("stop_reason"),
+        kho_bang_chung=run_dir / "evidence.sqlite",
     )
 
 
@@ -94,7 +95,7 @@ def _thuoc(runs: Sequence[Path], *, app: str, ban: Ban, muc: str) -> ThuocDong:
 def _main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="python -m eval.thuoc_dong")
     ap.add_argument("runs", nargs="+", type=Path)
-    ap.add_argument("--app", required=True, choices=["vampi", "crapi", "expensr"])
+    ap.add_argument("--app", required=True, choices=["vampi", "crapi", "expensr", "dvrestaurant"])
     ap.add_argument("--ban", required=True, choices=[b.value for b in Ban])
     ap.add_argument("--muc", default="chat", choices=list(MUC))
     ap.add_argument(

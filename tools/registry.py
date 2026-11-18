@@ -147,6 +147,12 @@ class Registry:
         """
         self._tools: dict[str, Tool] = {}
         self._observer = observer
+        # Cửa chốt trước khi agent gốc dừng, `agent/cua_chot.py`. Runner gắn, backend đọc. Đặt ở
+        # đây vì `Registry` là thứ duy nhất đi tới backend mà runner đã dựng xong.
+        self.cua_chot: Any = None
+        # Ghi lại chuyên gia đã bung, **lúc đang chạy**, cho cửa chốt. Runner gắn, backend
+        # đọc rồi nối vào hook `SubagentStart`. Xem mục 320 `DECISIONS.md`.
+        self.ghi_chuyen_gia_da_bung: Any = None
 
     def tool(
         self, name: str, description: str

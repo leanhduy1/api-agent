@@ -71,6 +71,91 @@ class PromptConfig:
     # Sự thật đặt ở đây chứ không ở `configs/<app>.yaml`, cùng lý do với `use_frameworks`: có tool
     # hay không là một **biến của ablation**, tức thuộc trục cấu hình. App không quyết chuyện đó.
     use_tools: bool = True
+    # Tool **thêm** mà cấu hình này bật, ngoài sổ mặc định. Rỗng là trạng thái của mọi cấu hình có
+    # trước 19/10/2026, nên `full` không đổi một byte nào.
+    #
+    # **Vì sao nó tồn tại.** `use_tools` tắt bật **cả** sổ, nên nó không gating được **một** tool.
+    # Nhánh `full_v6` của làn E cần đúng điều đó: nó khác `full` ở **một** tool, tức một biến, nên
+    # hiệu số đo được quy về được một thứ. Thiếu cơ chế này thì nhánh đó phải đổi prompt, và đổi
+    # prompt là đúng loại can thiệp mà `v5` vừa trả kết quả âm cho.
+    #
+    # Đặt ở trục cấu hình chứ ở `configs/<app>.yaml`, cùng lý do với `use_tools`: có một tool hay
+    # không là một **biến của ablation**, app không quyết chuyện đó.
+    tool_them: tuple[str, ...] = ()
+    # Bảng **thay file** của skill, giữ tên. Thêm 09/11/2026: `{"misconfiguration":
+    # "v8/misconfiguration"}` nghĩa là skill tên `misconfiguration` nạp từ file
+    # `skills/v8/misconfiguration.md`. Tên giữ nguyên nên `prompts/experts.json` và
+    # `lop_cua_skill` không đổi. Xem `tests/test_thay_skill.py`.
+    thay_skill: tuple[tuple[str, str], ...] = ()
+    # Cấu hình này có bật **điều kiện thứ ba của cửa chốt** hay không, tức điều kiện nêu
+    # operation đã cho từ hai lớp kết cục phân biệt được mà chưa có cặp đối chứng đổi đúng một
+    # trường. Mặc định **tắt**, nên `full` và 12 ô `no_*` không đổi một byte hành vi.
+    #
+    # **Vì sao nó là một trường cấu hình chứ một hằng trong `agent/`, mục 325 `DECISIONS.md`.**
+    # `agent/canh_muc_tieu.py` và `agent/cua_chot.py` nằm ở `agent/` nên chúng có mặt ở **cả hai**
+    # ô của mọi ma trận, và `SESSION.md` đã ghi đó là một lỗi thiết kế: hiệu số giữa hai ô **không**
+    # chứa chúng, nên không đo được chúng. Một cờ cấu hình biến điều kiện mới thành một trục
+    # ablation thật.
+    #
+    # Đặt ở trục cấu hình chứ ở `configs/<app>.yaml`, cùng lý do với `use_tools` và `tool_them`:
+    # có một điều kiện cửa chốt hay không là một **biến của thí nghiệm**, app không quyết.
+    cua_chot_oracle: bool = False
+    # Cửa chốt được phép chặn **bao nhiêu lần** trong một run. Mặc định 1, tức y nguyên hành vi
+    # của mọi cấu hình có trước 11/11/2026, nên `full` và 12 ô `no_*` không đổi.
+    #
+    # **Vì sao nó thành một trục, mục 355 `DECISIONS.md`.** `agent/cua_chot.py` nhận `so_lan=1` ở
+    # constructor và `agent/runner.py` không truyền gì, nên cửa nói **đúng một câu** mỗi run. Đo
+    # trên 23 run có trường `so_lan_stop`: agent xin dừng trung bình **6,0** lần, cao nhất 8, còn
+    # cửa chặn trung bình **0,8** lần và **không run nào** chặn quá 1. Số cơ hội cửa bỏ qua là
+    # **3,4** mỗi run, và 18 trên 23 run bỏ từ 3 trở lên.
+    #
+    # Con số 1 ấy được chọn khi `Stop` chỉ nổ **3** lần trong một run, xem khối chú thích của
+    # `NGUONG_DUNG`. Giờ nó nổ 6,0 lần, nên tham số đang hiệu chuẩn theo dữ liệu cũ.
+    #
+    # **Và nó là điều kiện để đo được `cua_chot_oracle`.** Điều kiện thứ ba chỉ nói được một câu
+    # trong cả run nếu trường này bằng 1, nên dấu hiệu sai của mục 353 đòi `so_lan_chan` của
+    # `full_v15` lớn hơn `full_v14` là **không thể đạt được** khi cả hai bị chặn ở 1. Sửa ở mục 355.
+    cua_chot_so_lan: int = 1
+    # Điều kiện **thứ tư** của cửa chốt: lớp lỗ hổng có skill nạp mà run chưa nộp finding nào ở
+    # lớp đó. Tắt mặc định, nên `full` và 12 ô `no_*` không đổi. Mục 358 `DECISIONS.md`.
+    #
+    # Số đo, 41 run `done`, cặp (run, dòng) với lớp có skill nạp: lớp **im lặng** thì dòng trượt
+    # **17 trên 17**, lớp có nộp thì trượt 52 trên 434, tức 12 phần trăm. Fisher một phía
+    # **p = 2,18e-15**, tín hiệu có sức dự báo cao nhất đồ án đo được. Nó **không dùng đáp án**.
+    cua_chot_lop_im_lang: bool = False
+    # Bộ đếm **riêng** cho khoảng trống chuyên gia của cửa chốt. Tắt mặc định, nên `full` và 12 ô
+    # `no_*` không đổi. Mục 374 `DECISIONS.md`.
+    #
+    # Số đo, 45 run `done` của ba ma trận gần nhất: **4 run** có một chuyên gia không bung, và khi
+    # `be_mat` không bung thì ba dòng nó giữ rơi từ 0,83 xuống **0,33**, Fisher một phía p = 0,0026
+    # trên cặp (run, dòng). Nguyên nhân cơ chế đọc được từ hiện vật: `_dung_tien` tính trên **hợp**
+    # bốn tập khoảng trống, nên agent đóng một operation là bộ đếm về 1 dù khoá `cg:be_mat` treo
+    # suốt. `runs/v15-vampi/vampi-full_v16-co_lo_hong/lan-6` ra 3 lần `Stop`, **0** lần chặn, với
+    # `NGUONG_DUNG = 2`.
+    cua_chot_dem_rieng_chuyen_gia: bool = False
+    # Điều kiện chặn thứ **năm**, mục 387 `DECISIONS.md`: trường chuỗi mà đặc tả không khai
+    # `maxLength` và run chưa gửi vào đó một đoạn lặp nào. Tắt mặc định, vì bật nó là đổi hành vi
+    # agent nên nhánh mốc `full` và 12 ô `no_*` phải giữ nguyên. Số đo chọn tiêu chí, 18 run ma
+    # trận C: run có gửi đoạn lặp trúng `vampi-07` 10 trên 11, run không gửi trúng 2 trên 7,
+    # Fisher một phía p = 0,0128.
+    cua_chot_truong_khong_tran: bool = False
+    # Bảng **ghi đè bảng chuyên gia** của `prompts/experts.json`, dạng `(tên, mô tả, skill)`. Rỗng
+    # là trạng thái của mọi cấu hình có trước 10/11/2026, nên `full` và 12 ô `no_*` không đổi một
+    # byte. Tên đã có thì **thay** tập skill của nó, tên mới thì **thêm** một chuyên gia, xếp sau
+    # các tên đã khai.
+    #
+    # **Vì sao nó tồn tại, mục 346 `DECISIONS.md`.** `prompts/experts.json` để `be_mat` giữ cả ba
+    # skill `misconfiguration`, `inventory`, `resource_consumption`. Đo trên 32 run: bản sửa
+    # `skills/v8/misconfiguration.md` đóng `vampi-10` (0 trên 8 so 15 trên 24, p = 0,0023) và mở
+    # `vampi-07` (7 trên 8 so 9 trên 24, p = 0,0186), vì luật phân lớp đã sửa chuyển việc sang làn
+    # `bfla` của `phan_quyen`, và `be_mat` cạn theo: nộp 1,75 finding mỗi run so 5,38, và không
+    # được bung ở 3 trên 8 run so 0 trên 24, p = 0,0113. Hai dòng ấy cạnh tranh **một** ngân sách
+    # chuyên gia, nên không lời khuyên nào trong prompt chữa được.
+    #
+    # Đặt ở trục cấu hình chứ sửa thẳng `prompts/experts.json`, cùng lý do với `cua_chot_oracle`:
+    # sửa thẳng thì bảng mới có mặt ở **cả hai** ô của mọi ma trận và hiệu số giữa hai ô **không**
+    # chứa nó, nên không đo được nó. Nó cũng làm mọi ma trận cũ không so được nữa.
+    chuyen_gia_ghi_de: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
 
 
 def config_names() -> list[str]:
@@ -100,6 +185,46 @@ def load_config(name: str) -> PromptConfig:
             f"này chỉ nhận true hoặc false: cấu hình nói **có nhận** skill framework hay "
             f"không, còn nhận file nào thì `configs/<app>.yaml` quyết"
         )
+    khai_cua_chot_oracle = raw.get("cua_chot_oracle", False)
+    if not isinstance(khai_cua_chot_oracle, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_oracle` là "
+            f"{type(khai_cua_chot_oracle).__name__}. Trường này chỉ nhận true hoặc false: cấu "
+            f"hình nói **có bật** điều kiện thứ ba của cửa chốt hay không"
+        )
+    khai_lop_im_lang = raw.get("cua_chot_lop_im_lang", False)
+    if not isinstance(khai_lop_im_lang, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_lop_im_lang` là "
+            f"{type(khai_lop_im_lang).__name__}. Trường này chỉ nhận true hoặc false"
+        )
+    khai_dem_rieng_cg = raw.get("cua_chot_dem_rieng_chuyen_gia", False)
+    if not isinstance(khai_dem_rieng_cg, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_dem_rieng_chuyen_gia` là "
+            f"{type(khai_dem_rieng_cg).__name__}. Trường này chỉ nhận true hoặc false"
+        )
+    khai_tkt = raw.get("cua_chot_truong_khong_tran", False)
+    if not isinstance(khai_tkt, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_truong_khong_tran` là "
+            f"{type(khai_tkt).__name__}. Trường này chỉ nhận true hoặc false"
+        )
+    khai_cua_chot_so_lan = raw.get("cua_chot_so_lan", 1)
+    if not isinstance(khai_cua_chot_so_lan, int) or isinstance(khai_cua_chot_so_lan, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_so_lan` là "
+            f"{type(khai_cua_chot_so_lan).__name__}. Trường này chỉ nhận số nguyên"
+        )
+    # Cận trên 5 chứ không mở: agent xin dừng cao nhất **8** lần trên 23 run đo được, và cửa cần
+    # hai lượt `Stop` liên tiếp mới chặn lần đầu, nên quá 5 là cửa chiếm trọn mọi lượt xin dừng và
+    # run không còn đường đóng. Cận dưới 1 là hành vi cũ. Mục 355 `DECISIONS.md`.
+    if not 1 <= khai_cua_chot_so_lan <= 5:
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_so_lan` = {khai_cua_chot_so_lan}, ngoài khoảng "
+            f"1 tới 5. Quá 5 thì cửa chiếm trọn mọi lượt xin dừng đo được và run không còn đường "
+            f"đóng, xem mục 355"
+        )
     khai_tools = raw.get("tools", True)
     if not isinstance(khai_tools, bool):
         raise PromptError(
@@ -116,14 +241,101 @@ def load_config(name: str) -> PromptConfig:
             f"cấu hình {name!r}: khối `no_tools_notice` {'có' if co_khoi else 'không'} trong "
             f"`blocks` mà `tools` là {khai_tools}. Hai chỗ này phải nói cùng một chuyện"
         )
+    skills = tuple(str(s) for s in raw.get("skills", []))
+    thay_raw = raw.get("thay_skill", {})
+    if not isinstance(thay_raw, dict):
+        raise PromptError(f"cấu hình {name!r}: `thay_skill` phải là một object tên sang file")
+    thay: list[tuple[str, str]] = []
+    for ten, file in sorted(thay_raw.items()):
+        if ten not in skills:
+            raise PromptError(
+                f"cấu hình {name!r}: `thay_skill` khai {ten!r} mà cấu hình không nạp skill đó, "
+                f"nên dòng thay không bao giờ có tác dụng"
+            )
+        duong = SKILLS_DIR / f"{file}.md"
+        if not duong.exists() or SKILLS_DIR not in duong.resolve().parents:
+            raise PromptError(f"cấu hình {name!r}: `thay_skill` trỏ {file!r}, không có file đó")
+        thay.append((str(ten), str(file)))
+    ghi_de = _doc_chuyen_gia_ghi_de(name, raw, skills)
     return PromptConfig(
         name=str(raw.get("name", name)),
         description=str(raw.get("description", "")),
         blocks=tuple(str(b) for b in blocks),
-        skills=tuple(str(s) for s in raw.get("skills", [])),
+        skills=skills,
         use_frameworks=khai_frameworks,
         use_tools=khai_tools,
+        tool_them=tuple(str(x) for x in raw.get("tool_them", [])),
+        thay_skill=tuple(thay),
+        cua_chot_oracle=khai_cua_chot_oracle,
+        cua_chot_so_lan=khai_cua_chot_so_lan,
+        cua_chot_lop_im_lang=khai_lop_im_lang,
+        cua_chot_dem_rieng_chuyen_gia=khai_dem_rieng_cg,
+        cua_chot_truong_khong_tran=khai_tkt,
+        chuyen_gia_ghi_de=ghi_de,
     )
+
+
+def _doc_chuyen_gia_ghi_de(
+    name: str, raw: dict[str, Any], skills: tuple[str, ...]
+) -> tuple[tuple[str, str, tuple[str, ...]], ...]:
+    """Đọc và **kiểm** `chuyen_gia_ghi_de`, mục 346 `DECISIONS.md`.
+
+    Kiểm ngay lúc nạp chứ để `tests/test_prompt_assembly.py` bắt, vì hai lỗi dưới đây đều cho một
+    run chạy trót lọt và ra một con số:
+
+    1. Một skill **không tới chuyên gia nào**. Đó là một lớp lỗ hổng không ai được giao, và
+       `eval/skill_toi_chuyen_gia.py` chỉ thấy nó **sau** khi run đã tốn hạn mức
+    2. Một skill ở **hai** chuyên gia. Hai context cùng đọc một tri thức rồi cùng nộp, nên phép
+       khử trùng lặp che đi mất một nửa công, và số request tăng mà không ai khai
+    """
+    raw_gd = raw.get("chuyen_gia_ghi_de", {})
+    if not isinstance(raw_gd, dict):
+        raise PromptError(
+            f"cấu hình {name!r}: `chuyen_gia_ghi_de` phải là một object tên chuyên gia sang "
+            f"{{description, skills}}"
+        )
+    if not raw_gd:
+        return ()
+    ra: list[tuple[str, str, tuple[str, ...]]] = []
+    for ten, ky in raw_gd.items():
+        if not isinstance(ky, dict) or not isinstance(ky.get("skills"), list):
+            raise PromptError(
+                f"cấu hình {name!r}: chuyên gia {ten!r} trong `chuyen_gia_ghi_de` phải có "
+                f"`skills` là một danh sách"
+            )
+        cua_no = tuple(str(s) for s in ky["skills"])
+        if not cua_no:
+            raise PromptError(
+                f"cấu hình {name!r}: chuyên gia {ten!r} không có skill nào. Một chuyên gia rỗng "
+                f"vẫn tốn một subagent mà không mang tri thức gì"
+            )
+        thieu = [s for s in cua_no if s not in skills]
+        if thieu:
+            raise PromptError(
+                f"cấu hình {name!r}: chuyên gia {ten!r} mang skill {thieu} mà cấu hình không khai"
+            )
+        ra.append((str(ten), str(ky.get("description", "")), cua_no))
+    # Phủ kín và không chồng, tính trên **bảng đã ghi đè**. Cùng tính chất mà `_doc` của
+    # `prompts/experts.json` khai và `tests/test_prompt_assembly.py` khoá cho bảng gốc.
+    bang = _experts_raw()
+    for ten, mo_ta, cua_no in ra:
+        bang[ten] = {"description": mo_ta, "skills": list(cua_no)}
+    dem: dict[str, int] = {}
+    for ky in bang.values():
+        for s in ky.get("skills") or ():
+            dem[s] = dem.get(s, 0) + 1
+    chong = sorted(s for s, n in dem.items() if n > 1)
+    if chong:
+        raise PromptError(
+            f"cấu hình {name!r}: sau khi ghi đè, skill {chong} thuộc nhiều hơn một chuyên gia"
+        )
+    ho = [s for s in skills if "/" not in s and s not in dem]
+    if ho:
+        raise PromptError(
+            f"cấu hình {name!r}: sau khi ghi đè, skill {ho} không thuộc chuyên gia nào, tức một "
+            f"lớp lỗ hổng không ai được giao"
+        )
+    return tuple(ra)
 
 
 def skill_names() -> list[str]:
@@ -197,18 +409,35 @@ def resolve_skills(config: PromptConfig, frameworks: Sequence[str] = ()) -> tupl
 EXPERTS_FILE = ROOT / "prompts" / "experts.json"
 
 
-def _experts_raw() -> dict[str, Any]:
+def _experts_raw(config: PromptConfig | None = None) -> dict[str, Any]:
+    """Bảng chuyên gia của `prompts/experts.json`, đã áp `config.chuyen_gia_ghi_de` nếu có.
+
+    `config=None` trả bảng gốc. Mọi lời gọi có trước 10/11/2026 đi đường đó, nên hành vi cũ
+    không đổi. Xem `PromptConfig.chuyen_gia_ghi_de` và mục 346 `DECISIONS.md`.
+    """
     raw = json.loads(EXPERTS_FILE.read_text(encoding="utf-8"))
-    return {k: v for k, v in raw.items() if not k.startswith("_")}
+    ra = {k: v for k, v in raw.items() if not k.startswith("_")}
+    if config is None:
+        return ra
+    for ten, mo_ta, skills in config.chuyen_gia_ghi_de:
+        # Tên đã có thì thay tại chỗ, giữ thứ tự khai. Tên mới thì `dict` xếp nó vào cuối. Thứ tự
+        # vào bảng của khối `coordination` nên nó là một phần của prompt, xem `expert_names`.
+        ra[ten] = {"description": mo_ta, "skills": list(skills)}
+    return ra
 
 
-def expert_names() -> list[str]:
+def expert_names(config: PromptConfig | None = None) -> list[str]:
     """Tên các subagent chuyên gia, theo thứ tự khai trong `prompts/experts.json`.
 
     Giữ thứ tự khai chứ không sắp chữ cái: thứ tự đó vào bảng trong khối prompt `coordination`
     và vào golden file, nên sắp lại là đổi prompt.
+
+    Truyền `config` để bảng áp `chuyen_gia_ghi_de` của cấu hình đó. Bỏ trống thì trả bảng gốc, và
+    **đó là một cái bẫy**: một chỗ gọi không truyền `config` sẽ bung đúng bốn chuyên gia gốc trong
+    khi `load_expert` dựng prompt theo bảng đã ghi đè, nên chuyên gia mới không bao giờ chạy mà
+    không gì báo. `tests/test_prompt_assembly.py` khoá việc `agent/runner.py` truyền `config`.
     """
-    return list(_experts_raw())
+    return list(_experts_raw(config))
 
 
 def load_expert(name: str, config: PromptConfig) -> PromptConfig:
@@ -228,7 +457,7 @@ def load_expert(name: str, config: PromptConfig) -> PromptConfig:
     `use_frameworks` và `use_tools` thừa hưởng nguyên: tri thức framework thuộc về app, và chuyên
     gia không có tool thì nó không làm được gì.
     """
-    cg = _experts_raw()
+    cg = _experts_raw(config)
     if name not in cg:
         raise PromptError(f"không có chuyên gia tên {name!r}. Đang có: {', '.join(cg)}")
     ky = cg[name]
@@ -259,6 +488,19 @@ def load_expert(name: str, config: PromptConfig) -> PromptConfig:
         skills=cua_no,
         use_frameworks=config.use_frameworks,
         use_tools=config.use_tools,
+        # Thêm 10/11/2026, mục 346, rồi **sửa chú thích** 11/11/2026 theo mục 348.
+        #
+        # **Dòng này không sửa một khuyết tật nào, và bản đầu của chú thích nói ngược.** Nó khai
+        # rằng `tool_them` không tới chuyên gia nên `full_v6` chạy thiếu một tool, và **số đo bác
+        # câu đó**: sổ tool dựng **một lần** ở `agent/runner.py` rồi dùng chung qua MCP, nên không
+        # ai đọc `PromptConfig.tool_them` của một chuyên gia. `agent/record.py` lấy vân tay tool
+        # từ `registry.names()`, tức **sau** `build_registry`. Chuyên gia của `runs/v6b-vampi` gọi
+        # `do_phu_con_thieu` 4, 3 và 3 lần, đếm từ `tool_calls.jsonl`.
+        #
+        # **Giữ dòng này dù nó vô tác dụng**, vì `PromptConfig` là một `dataclass` mà mọi trường
+        # khác đều được truyền, nên để trống một trường là mời lỗi lần sau, khi có ai đọc nó thật.
+        tool_them=config.tool_them,
+        thay_skill=config.thay_skill,
     )
 
 
@@ -285,6 +527,8 @@ def assemble(config: PromptConfig, frameworks: Sequence[str] = ()) -> str:
                 f"khối {name!r} rỗng sau khi gỡ chú thích. Một khối chỉ có chú thích sẽ lặng "
                 f"lẽ biến mất khỏi prompt, và cấu hình vẫn khai là có nó"
             )
+        if name == "coordination" and config.chuyen_gia_ghi_de:
+            khoi = _va_bang_chuyen_gia(khoi, config)
         parts.append(khoi)
 
     # Skill nạp **theo cấu hình đã khai trước**, không theo lựa chọn của model lúc chạy.
@@ -292,11 +536,12 @@ def assemble(config: PromptConfig, frameworks: Sequence[str] = ()) -> str:
     # không chép. Nạp động làm nội dung context phụ thuộc lựa chọn của model, nên hai run
     # cùng cấu hình có prompt khác nhau, golden file mất nghĩa, và mục 5.3 hết ablation
     # được. Chính mục 9 cũng ghi sẵn cách chữa khi prompt phình, và cách chữa đó là đây.
+    thay = dict(config.thay_skill)
     for name in resolve_skills(config, frameworks):
         # Tên có thể mang thư mục con, ví dụ `frameworks/flask_connexion`. Giữ cấu trúc thư
         # mục giống `vendor/strix/strix/skills/` để phần "cái gì kế thừa, cái gì tự làm" của
         # luận văn đối chiếu được từng thư mục một.
-        path = SKILLS_DIR / f"{name}.md"
+        path = SKILLS_DIR / f"{thay.get(name, name)}.md"
         if not path.exists() or SKILLS_DIR not in path.resolve().parents:
             co = ", ".join(skill_names())
             raise PromptError(f"không có skill tên {name!r}. Đang có: {co}")
@@ -306,3 +551,46 @@ def assemble(config: PromptConfig, frameworks: Sequence[str] = ()) -> str:
         parts.append(khoi)
 
     return SEPARATOR.join(parts) + "\n"
+
+
+# Số đếm tiếng Việt cho câu "Bốn chuyên gia, và tên phải gõ đúng:" của khối `coordination`. Chỉ
+# dùng khi cấu hình ghi đè bảng chuyên gia, nên bảng gốc không bao giờ đi qua đây.
+_SO_DEM = {3: "Ba", 4: "Bốn", 5: "Năm", 6: "Sáu", 7: "Bảy"}
+_DONG_DEM = re.compile(r"^\S+ chuyên gia, và tên phải gõ đúng:$", re.MULTILINE)
+_BANG_CG = re.compile(r"^\| Tên \| Nhóm lỗ hổng \|\n\|---\|---\|\n(?:\| `[^\n]*\n)+", re.MULTILINE)
+
+
+def _va_bang_chuyen_gia(khoi: str, config: PromptConfig) -> str:
+    """Viết lại bảng chuyên gia trong khối `coordination` theo `config.chuyen_gia_ghi_de`.
+
+    **Vì sao phải có hàm này, mục 346 `DECISIONS.md`.** Bảng chuyên gia sống ở **hai** nơi:
+    `prompts/experts.json` quyết chuyên gia nào tồn tại và mang skill gì, còn
+    `prompts/blocks/coordination.md` là chỗ duy nhất agent gốc **đọc được** tên của chúng. Tách
+    `be_mat` mà không sửa khối thì `chi_phi` có `AgentDefinition` mà agent gốc không biết nó tồn
+    tại, và khối vẫn dặn rằng `be_mat` lo luôn chi phí tài nguyên. Chuyên gia mới sẽ **không bao
+    giờ được gọi**, và không gì báo lỗi. Đúng cái bẫy mà `_doc` của `prompts/experts.json` và
+    docstring của `load_expert` đã ghi: một luật ở hai nơi là một luật sẽ lệch.
+
+    **Chỉ chạy khi cấu hình có ghi đè.** `full` và 12 ô `no_*` không đi qua đây, nên prompt của
+    chúng không đổi một byte, và `tests/test_prompt_assembly.py` khoá điều đó. Hệ quả cố ý: mô tả
+    trong bảng của một cấu hình có ghi đè lấy từ `experts.json` chứ từ văn bản gõ tay trong khối,
+    nên nó lệch khỏi `full_v10` ở vài byte ngoài phần tách. Đó là một phần của **cùng một** can
+    thiệp: tách một làn thì phải nói cho bên giao việc biết.
+    """
+    cg = _experts_raw(config)
+    if not _DONG_DEM.search(khoi) or not _BANG_CG.search(khoi):
+        # Khối đã đổi hình dạng mà hàm này không đổi theo. Ném chứ trả nguyên văn: trả nguyên văn
+        # là một run chạy trót lọt với một chuyên gia agent gốc không biết tên.
+        raise PromptError(
+            "khối `coordination` không còn dòng đếm chuyên gia hoặc bảng tên như `_va_bang_"
+            "chuyen_gia` chờ. Sửa hàm đó cùng lúc với khối, nếu không chuyên gia mới sẽ không "
+            "bao giờ được gọi mà không gì báo"
+        )
+    dem = _SO_DEM.get(len(cg))
+    if dem is None:
+        raise PromptError(f"chưa có số đếm tiếng Việt cho {len(cg)} chuyên gia")
+    bang = "| Tên | Nhóm lỗ hổng |\n|---|---|\n" + "".join(
+        f"| `{ten}` | {ky.get('description', '')} |\n" for ten, ky in cg.items()
+    )
+    khoi = _DONG_DEM.sub(f"{dem} chuyên gia, và tên phải gõ đúng:", khoi, count=1)
+    return _BANG_CG.sub(lambda _: bang, khoi, count=1)

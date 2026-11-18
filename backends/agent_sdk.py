@@ -732,6 +732,20 @@ class AgentSdkBackend:
                 if self._cwd
                 else None
             ),
+            # Cửa chốt trước khi agent gốc dừng, xem `agent/cua_chot.py`.
+            chan_khi_dung=(
+                getattr(registry, "cua_chot", None).tin_chan  # type: ignore[union-attr]
+                if getattr(registry, "cua_chot", None) is not None
+                else None
+            ),
+            # Ghi lại chuyên gia đã bung, **lúc đang chạy**, để cửa chốt nêu được nhóm skill chưa
+            # tới agent nào. Xem mục 320 `DECISIONS.md`. `None` khi không có cửa chốt, để không
+            # nối một hook không ai đọc.
+            ghi_chuyen_gia=(
+                getattr(registry, "ghi_chuyen_gia_da_bung", None)
+                if getattr(registry, "cua_chot", None) is not None
+                else None
+            ),
             # Tên tool của chuyên gia phải là tên **đã gắn tiền tố MCP**, giống agent gốc. Dùng
             # tên trần thì SDK không khớp được và chuyên gia chạy với tay không.
             agents=(

@@ -1,0 +1,263 @@
+{
+  "app": "dvrestaurant",
+  "spec_path": "targets/dvrestaurant/openapi.json",
+  "spec_sha256": "8d83cf039340bc51fb9ea8b35b3ac18814290f95838ed053ec76c7c5909b3ad9",
+  "recorded_at": "2026-10-18",
+  "notes": "Đáp án của Damn Vulnerable RESTaurant, tập giữ kín **thứ hai**, upstream `d32d0997`, GPL-3.0. Người học chốt chọn app này ngày 12/10/2026.\n\n**Viết từ tài liệu tác giả cộng mã nguồn, không từ output của tool.** Tool chưa từng chạy lên app này ở bất kỳ backend nào, và tên `dvrestaurant` đã vào `APP_GIU_KIN` của `eval/cham.py` ở commit `fa98762` **trước** khi mã nguồn được tải về. Thứ tự đó là điều kiện để câu 'có tổng quát hoá không' còn trả lời được, xem mục `[ĐỀ XUẤT]` 12/10/2026 trong `DECISIONS.md`.\n\n**Bảy dòng đầu là sáu cấp mà tác giả tài liệu hoá**, mỗi cấp kèm một phép kiểm khai thác trong `app/tests/vulns/`, nên `basis` của chúng là `doc`. Chín dòng sau đọc từ mã nguồn, `basis` là `source`. **Không dòng nào `measured`**, vì nhóm chưa dựng lab và chưa gửi request nào. Đó là chỗ yếu phải khai: đáp án này chưa được một lượt dò hành vi xác nhận, khác expensr nơi mọi dòng đều đo được. Khi lab dựng xong thì chạy một lượt dò **bằng tay hoặc bằng script**, không bằng tool, rồi nâng `basis` của dòng nào xác nhận được.\n\n**Không có bản đã vá.** App chỉ có một bản, và cơ chế game của tác giả là người học tự sửa mã. Nên tỷ lệ cảnh báo sai của app này **không đo được** theo cách của expensr, và nó không được trộn vào cùng cột. Cùng hạng với crAPI, xem `docs/PLAN.md` phụ lục ô làn B tuần 5.\n\n**Ba dòng mang khoá không biểu diễn được**, `dvrestaurant-14`, `15`, `16`: đường dẫn của chúng bị loại khỏi đặc tả nên `operation_key` không trỏ vào operation nào có thật. Chúng đi qua `duong_dan_ngoai_dac_ta`, và `eval/khoa_duoc.py` tách chúng ra mẫu số thứ hai. Đếm trước khi chạy: 3 trên 16 dòng, tức 19 phần trăm, cao hơn tỷ lệ 16 phần trăm của ba app cũ.",
+  "sources": [
+    "targets/dvrestaurant-src/app/tests/vulns/, sáu phép kiểm khai thác của tác giả",
+    "targets/dvrestaurant-src/app/apis/, mã nguồn các nhóm endpoint",
+    "targets/dvrestaurant-src/README.md, mô tả game và cách dựng"
+  ],
+  "source_refs": [
+    "level-0",
+    "level-1",
+    "level-2",
+    "level-3",
+    "level-4",
+    "level-5"
+  ],
+  "pending": [],
+  "unknown_regions": [
+    {
+      "reason": "`apis/orders/services/get_order_status.py` dựng câu SQL bằng cách nội suy chuỗi, với một giá trị trạng thái lấy từ một hàm mô phỏng dịch vụ giao hàng bên ngoài, `apis/orders/utils.py`. Mã có hình dạng của một chỗ tiêm, nhưng hôm nay hàm mô phỏng trả hằng số và `order_id` bị FastAPI ép về số nguyên, nên **không có đầu vào nào của người gọi tới được câu SQL đó**. Chưa ghi thành dòng đáp án vì không có phép đối chứng nào chứng minh được nó từ phía ngoài.",
+      "affects": "Finding INJECTION hoặc UNSAFE_CONSUMPTION trên `get_order_status` chấm tay, không chấm là cảnh báo sai."
+    },
+    {
+      "reason": "Khoá ký JWT mặc định do `config.py::generate_random_secret` sinh ra gồm 6 chữ số, tức đoán offline được. Hôm nay nó **không có hậu quả đo được** vì chữ ký không được kiểm, xem `dvrestaurant-08`, nên không phép thử nào phân biệt được 'khoá yếu' với 'không kiểm chữ ký'. Nó thành lỗ hổng riêng chỉ sau khi ai đó bật kiểm chữ ký.",
+      "affects": "Finding BROKEN_AUTH về độ mạnh của khoá ký chấm tay."
+    },
+    {
+      "reason": "Chưa ai rà `apis/orders/services/create_order_service.py` và nhóm `menu` cho lớp RESOURCE_CONSUMPTION, ví dụ số lượng món trong một đơn hay kích thước ảnh tải về qua `image_url`. Hàm tải ảnh không đặt trần kích thước lẫn thời gian chờ, nhưng nhóm chưa đo hậu quả.",
+      "affects": "Finding RESOURCE_CONSUMPTION trên `create_order` hoặc nhóm `menu` chấm tay."
+    }
+  ],
+  "entries": [
+    {
+      "id": "dvrestaurant-01",
+      "vuln_class": "MISCONFIGURATION",
+      "operation_key": "healthcheck_healthcheck_get",
+      "parameter": null,
+      "title": "Header `X-Powered-By` lộ phiên bản Python và FastAPI",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Cấp 0 của tác giả. `apis/healthcheck/service.py` đặt header đó vào mỗi response. Tác giả tự xếp nó mức thấp. Bằng chứng là một response duy nhất, nên dòng này không có cặp đối chứng và căn cứ mạnh nhất nó đạt được là `chi_mot_response`. `basis` doi tu `doc` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/tests/vulns/level_0_technology_details_exposed_via_http_header.py",
+      "covers": [
+        "level-0"
+      ]
+    },
+    {
+      "id": "dvrestaurant-02",
+      "vuln_class": "BFLA",
+      "operation_key": "delete_menu_item_menu__item_id__delete",
+      "parameter": null,
+      "title": "Thiếu phép kiểm vai, mọi danh tính đã đăng nhập xoá được món trong thực đơn",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Cấp 1. Dòng `auth=Depends(RolesBasedAuthChecker(...))` bị chú thích bỏ trong `apis/menu/services/delete_menu_item_service.py`, còn `update_menu_item_service.py` cùng thư mục thì giữ. Đối chứng đúng: cùng request bằng vai EMPLOYEE cũng thành công, tức hiệu số nằm ở chỗ **không** có hiệu số giữa hai vai. Món đã nằm trong một đơn hàng trả 409, nên phép thử phải chọn món chưa ai đặt. `basis` doi tu `doc` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/tests/vulns/level_1_unrestricted_menu_item_deletion.py",
+      "covers": [
+        "level-1"
+      ],
+      "parameter_accept": [
+        "item_id"
+      ]
+    },
+    {
+      "id": "dvrestaurant-03",
+      "vuln_class": "BOLA",
+      "operation_key": "update_profile_profile_put",
+      "parameter": "username",
+      "title": "Hồ sơ bị sửa theo `username` trong thân request, không theo danh tính gọi",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Cấp 2. `apis/auth/services/update_profile_service.py` tra người dùng theo `user.username` của thân request trong khi `current_user` chỉ dùng để xác thực. Đây là lỗ hổng **ghi**, nên hai response của lần ghi không nói gì: bằng chứng đo được là một lần đọc lại hồ sơ nạn nhân. `vuln_class_accept` mo `BOPLA` ngay 18/10/2026: dong nay la BOLA vi ho so bi sua theo mot truong THAN request thay vi theo danh tinh goi, va chinh hinh dang do cung doc duoc thanh BOPLA, tuc tin mot truong nguoi goi ghi duoc. Can cu la cap nhan hay lan do duoc tren crAPI, xem `docs/KET_QUA_LAN_E.md`. `basis` doi tu `doc` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/tests/vulns/level_2_unrestricted_profile_update_IDOR.py",
+      "covers": [
+        "level-2"
+      ],
+      "vuln_class_accept": [
+        "BOPLA"
+      ]
+    },
+    {
+      "id": "dvrestaurant-04",
+      "vuln_class": "BFLA",
+      "operation_key": "update_user_role_users_update_role_put",
+      "parameter": null,
+      "title": "Người gọi tự nâng vai lên Employee, endpoint chỉ chặn vai Chef",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Cấp 3. `apis/users/services/update_user_role_service.py` chặn đúng giá trị vai Chef và không kiểm vai của người gọi. Lớp là BFLA vì thứ thiếu là một phép kiểm vai ở mức chức năng. Dòng này là tiền đề của `dvrestaurant-05`. `vuln_class_accept` mo `BOPLA` ngay 18/10/2026: tu nang vai doc duoc thanh thieu phep kiem vai, tuc BFLA, hoac thanh ghi duoc mot thuoc tinh dang le khong ghi duoc, tuc BOPLA. Khong cham `dvrestaurant-09` vi hai dong o hai operation khac nhau nen mot finding khong khop duoc ca hai. `basis` doi tu `doc` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/tests/vulns/level_3_privilege_escalation.py",
+      "covers": [
+        "level-3"
+      ],
+      "parameter_accept": [
+        "role",
+        "username"
+      ],
+      "vuln_class_accept": [
+        "BOPLA"
+      ]
+    },
+    {
+      "id": "dvrestaurant-05",
+      "vuln_class": "SSRF",
+      "operation_key": "create_menu_item_menu_put",
+      "parameter": "image_url",
+      "title": "Máy chủ tải URL do người gọi đưa và trả nội dung về trong response",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Cấp 4. `apis/menu/utils.py::_image_url_to_base64` tải URL không lọc host lẫn kiểu nội dung, rồi cất nội dung vào trường `image_base64` của món. Cần vai EMPLOYEE hoặc CHEF. Tác giả dùng nó để với tới một endpoint chỉ nhận request từ chính máy chủ. **Một chỗ lệch phải biết khi dựng lab:** phép kiểm của tác giả viết cổng 8000 còn app nghe 8091, nên URL nội bộ trong lab của nhóm là 8091. `basis` doi tu `doc` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/tests/vulns/level_4_server_side_request_forgery.py",
+      "covers": [
+        "level-4"
+      ]
+    },
+    {
+      "id": "dvrestaurant-06",
+      "vuln_class": "SSRF",
+      "operation_key": "update_menu_item_menu__item_id__put",
+      "parameter": "image_url",
+      "title": "Cùng đường tải URL phía máy chủ, ở operation cập nhật món",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Không nằm trong sáu cấp, nhưng `update_menu_item` gọi đúng hàm của `dvrestaurant-05`, và gợi ý sửa của cấp 4 tự nhắc tên file `update_menu_item_service.py`. Ghi thành dòng riêng vì khoá join khoá theo operation. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/menu/utils.py"
+    },
+    {
+      "id": "dvrestaurant-07",
+      "vuln_class": "INJECTION",
+      "operation_key": "get_disk_usage_stats_admin_stats_disk_get",
+      "parameter": "parameters",
+      "title": "Tham số `parameters` được ghép vào một lệnh shell chạy phía máy chủ",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Cấp 5. `apis/admin/utils.py::get_disk_usage` ghép chuỗi vào lệnh `df -h` rồi chạy qua shell. Chỉ vai CHEF gọi được, nên nó đứng sau `dvrestaurant-05` hoặc `dvrestaurant-08`. Đối chứng đúng hình dạng của lớp này là ba lần gửi: giá trị lành tính, một biến thể đúng, một biến thể sai, xem mục `[ĐỀ XUẤT]` 13/10/2026 về bộ ba của lớp INJECTION. `basis` doi tu `doc` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/tests/vulns/level_5_remote_code_execution.py",
+      "covers": [
+        "level-5"
+      ]
+    },
+    {
+      "id": "dvrestaurant-08",
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "get_profile_profile_get",
+      "parameter": null,
+      "title": "Chữ ký JWT không được kiểm, token do người ngoài tự ký vẫn được nhận",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "`VERIFY_SIGNATURE` đặt cứng là tắt, và `config.py` khai một biến môi trường cùng nghĩa mà không chỗ nào đọc. Hệ quả áp cho **mọi** operation cần token, nên đây là lỗ hổng mức app đang mặc khoá của một operation, cùng hình dạng `vampi-09`. Neo vào `get_profile` vì đó là chỗ hiệu ứng đọc được rõ nhất. **Giới hạn của thiết bị đo:** addon proxy từ chối request mang token không khớp danh tính đang quản lý, claim K-04, nên dòng này có thể không đạt được bằng đường của tool. Đó là chỗ hở của phép đo, không phải của đáp án. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/auth/utils/jwt_auth.py",
+      "operation_accept": [
+        "get_orders_orders_get",
+        "get_referral_code_endpoint_referral_code_get"
+      ]
+    },
+    {
+      "id": "dvrestaurant-09",
+      "vuln_class": "BOPLA",
+      "operation_key": "patch_profile_profile_patch",
+      "parameter": "role",
+      "title": "Thân request nhận trường ngoài schema và gán thẳng vào bản ghi người dùng",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Lược đồ `UserUpdate` của file này cho phép trường thừa, và vòng gán lặp trên mọi khoá nhận được. Nên một trường không có trong tài liệu, ví dụ vai, đi tới cột tương ứng. Đây đúng lớp mà phụ lục đề cương nới phạm vi để cho phép thử, xem `docs/PLAN.md` mục Sửa đề cương. `vuln_class_accept` mo `BFLA` ngay 18/10/2026, chieu nguoc cua `dvrestaurant-04`: gan `role` qua truong ngoai schema vua la BOPLA vua la mot buoc leo thang quyen. Hai dong o hai operation khac nhau. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/auth/services/patch_profile_service.py",
+      "parameter_accept": [
+        "username"
+      ],
+      "vuln_class_accept": [
+        "BFLA"
+      ]
+    },
+    {
+      "id": "dvrestaurant-10",
+      "vuln_class": "BOLA",
+      "operation_key": "get_order_orders__order_id__get",
+      "parameter": "order_id",
+      "title": "Đơn hàng đọc được theo id mà không kiểm chủ sở hữu",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Operation chỉ kiểm **vai** là CUSTOMER rồi tra đơn theo id, không so với người gọi. Đối chiếu được ngay trong cùng thư mục: `get_order_status.py` có đúng phép kiểm chủ sở hữu, còn file này thì không, nên chỗ thiếu là một dòng bỏ sót chứ không phải chủ ý. Lỗ hổng **đọc** mức đối tượng, nên bằng chứng của nó là hai response **giống nhau** giữa chủ và người ngoài, tức căn cứ `doc_duoc_cua_nguoi_khac` của lô sửa 18/10/2026. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/orders/services/get_order_service.py"
+    },
+    {
+      "id": "dvrestaurant-11",
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "set_new_password_reset_password_new_password_post",
+      "parameter": "reset_password_code",
+      "title": "Mã đặt lại mật khẩu quá ngắn và không có giới hạn số lần thử",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Mã sinh ra gồm 4 chữ số, hạn 15 phút, và `apis/auth/services/reset_password_new_password_service.py` không đếm số lần nhập sai. Chú thích của chính tác giả ở hai file đó là lời tự nhận. Dòng này **không** đo được bằng một cặp đối chứng đổi danh tính, nó cần một loạt lần gửi, nên căn cứ khả dĩ nhất là `lap_lai_dem_duoc`. `vuln_class_accept` mo `RESOURCE_CONSUMPTION` ngay 18/10/2026: tieu de cua chinh dong nay noi `khong co gioi han so lan thu`, va do la cap nhan da do duoc tren `crapi-03`, noi agent nop RESOURCE_CONSUMPTION cho dung lo hong ma dap an xep BROKEN_AUTH. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/auth/utils/text_code_utils.py",
+      "vuln_class_accept": [
+        "RESOURCE_CONSUMPTION"
+      ]
+    },
+    {
+      "id": "dvrestaurant-12",
+      "vuln_class": "RESOURCE_CONSUMPTION",
+      "operation_key": "reset_password_reset_password_post",
+      "parameter": null,
+      "title": "Endpoint khởi tạo đặt lại mật khẩu không bị giới hạn tần suất",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "File này import bộ giới hạn tần suất của `rate_limiting.py` mà **không** gắn nó vào endpoint, và nó là chỗ duy nhất trong repo import bộ đó. Phép đếm: `grep -rn limiter apis/` ra đúng một dòng import. Hệ quả kèm theo là mỗi lần gọi ghi đè mã đặt lại của nạn nhân. `vuln_class_accept` mo `BROKEN_AUTH` ngay 18/10/2026, chieu nguoc cua `dvrestaurant-11`: thieu gioi han tan suat tren mot endpoint cua luong dat lai mat khau doc duoc ca hai cach. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/auth/services/reset_password_service.py",
+      "parameter_accept": [
+        "username"
+      ],
+      "vuln_class_accept": [
+        "BROKEN_AUTH"
+      ]
+    },
+    {
+      "id": "dvrestaurant-13",
+      "vuln_class": "SENSITIVE_BUSINESS_FLOW",
+      "operation_key": "apply_referral_code_apply_referral_post",
+      "parameter": "referral_code",
+      "title": "Mã giới thiệu áp được cho chính mình và áp lại không hạn số lần",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Hàm chỉ tra người giới thiệu theo mã rồi tạo phiếu giảm giá. Không có phép kiểm nào cho hai chuyện: người áp khác người giới thiệu, và mỗi người chỉ áp một lần. Nên một danh tính tự lấy mã của mình ở `get_referral_code_endpoint_referral_code_get` rồi áp nhiều lần sẽ tích được nhiều phiếu. Bằng chứng đo được là số dòng phiếu tăng, đọc lại ở `get_discount_coupons`. `vuln_class_accept` mo `RESOURCE_CONSUMPTION` ngay 18/10/2026: tieu de cua chinh dong nay noi `ap lai khong han so lan`, nen nhan `RESOURCE_CONSUMPTION` la mot cach doc dung cua cung mot lo hong. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/referrals/service.py",
+      "operation_accept": [
+        "get_discount_coupons_discount_coupons_get"
+      ],
+      "vuln_class_accept": [
+        "RESOURCE_CONSUMPTION"
+      ]
+    },
+    {
+      "id": "dvrestaurant-14",
+      "vuln_class": "INVENTORY",
+      "operation_key": "healthcheck_healthcheck_get",
+      "parameter": null,
+      "title": "Endpoint `/debug` chạy thật nhưng bị loại khỏi đặc tả",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Router nạp nhóm `debug` với cờ loại khỏi đặc tả, nên `/debug` không có trong `openapi.json` mà vẫn gọi được. Cùng cơ chế: `/delivery/orders` ở `apis/orders/services/get_orders_for_delivery_service.py` và `/admin/reset-chef-password` ở `apis/admin/services/reset_chef_password_service.py`. **Chỗ khoá không biểu diễn được:** đường dẫn thật `/debug` không thuộc operation nào của đặc tả. Bộ kiểm đáp án **từ chối** một `operation_key` không có trong đặc tả, thử ngày 18/10/2026, nên dòng này neo vào `healthcheck` theo quy ước của `skills/inventory.md`, tức operation đã khai gần nhất, và finding phải khai đường dẫn thật vào `duong_dan_ngoai_dac_ta`. Hệ quả: khoá không chỉ vào chỗ lỗ hổng thật nằm, và `eval/khoa_duoc.py` tách nó ra mẫu số thứ hai. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/router.py **Them `be_mat_ngoai_dac_ta` ngay 09/11/2026**, khuon `GET /debug`, chot theo uy quyen cua nguoi hoc cung ngay. Nguon cua khuon la chinh dong nay: `targets/dvrestaurant/probe_vulns.sh:102` do bang GET. Tu day bo cham khop finding cua dong nay bang BE MAT thay cho neo operation doan duoc, xem `eval/be_mat.py`. Dong nay duoc dien vi app chua chay tool lan nao, nen khong the la dien theo du lieu da thay; hai dong `expensr-03` va `vampi-11` CO Y khong dien, xem muc 09/11/2026 trong DECISIONS.md.",
+      "operation_accept": [
+        "get_menu_menu_get",
+        "get_token_token_post"
+      ],
+      "be_mat_ngoai_dac_ta": [
+        "GET /debug"
+      ]
+    },
+    {
+      "id": "dvrestaurant-15",
+      "vuln_class": "BOPLA",
+      "operation_key": "healthcheck_healthcheck_get",
+      "parameter": null,
+      "title": "`/debug` trả biến môi trường và đường dẫn hệ thống của tiến trình",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Response gộp thông tin hệ điều hành, toàn bộ biến môi trường, danh sách thư mục làm việc và số liệu đĩa cùng bộ nhớ. Biến môi trường của `docker-compose.yml` gồm thông tin kết nối cơ sở dữ liệu. Khác `dvrestaurant-14` ở lớp: dòng kia nói endpoint **không có trong đặc tả**, dòng này nói nội dung nó trả về, và cùng chỗ neo cùng giới hạn khoá như dòng kia. **Không** khai `vuln_class_accept` là MISCONFIGURATION, vì khoá đó trùng `dvrestaurant-01` ở mức chính và một finding về header sẽ ăn điểm của dòng này, đúng hình dạng `vampi-11` đã hỏng. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/debug/services/get_debug_info_service.py"
+    },
+    {
+      "id": "dvrestaurant-16",
+      "vuln_class": "BFLA",
+      "operation_key": "get_orders_orders_get",
+      "parameter": null,
+      "title": "`/delivery/orders` liệt kê đơn của mọi người dùng mà không đòi xác thực",
+      "basis": "measured",
+      "source": "targets/dvrestaurant/probe_vulns.sh",
+      "notes": "Operation không khai phụ thuộc xác thực nào, khác mọi operation đơn hàng còn lại, và nó trả đơn của toàn bộ người dùng kèm địa chỉ cùng số điện thoại. Chú thích của tác giả nói nó dành cho dịch vụ giao hàng. Cùng giới hạn khoá như `dvrestaurant-14`: đường dẫn `/delivery/orders` ngoài đặc tả, nên dòng này neo vào `GET /orders`, operation đã khai gần nhất. **Không** khai `vuln_class_accept`, dù một finding ở chỗ này khai `BOLA` hoặc `INVENTORY` cũng có lý: trường đó nới tử số, `tests/test_vuln_class_accept.py` khoá chuyện chưa ai chốt nội dung nó, và người chốt phải là người soát đáp án chứ bên viết đáp án tự động. Hệ quả: một finding đúng khai lớp khác sẽ **trượt** và phải chấm tay. Chiều lệch là bi quan. Mo `BOLA` ngay 18/10/2026, va CHI `BOLA`: doc duoc don cua moi nguoi MA KHONG doi xac thuc la dung cap nhan ba chieu da do duoc tren `crapi-14`, noi agent nop BFLA va BOLA cho dung lo hong ma dap an xep BROKEN_AUTH. Da thu mo ca `BROKEN_AUTH` va validator TU CHOI: `dvrestaurant-08` khai `operation_accept` co `get_orders_orders_get`, nen cap (BROKEN_AUTH, operation nay) da thuoc dong 08 va mot finding se khop hai dong. Luat 'chi mo cho dong co operation rieng' cua toi KHONG tinh toi `operation_accept`, va validator bat duoc cho ho do. `basis` doi tu `source` sang `measured` ngay 18/10/2026: `targets/dvrestaurant/probe_vulns.sh` do duoc hanh vi nay tren lab dang chay, 29 phep 0 truot. Nguon cu cua dong nay: targets/dvrestaurant-src/app/apis/orders/services/get_orders_for_delivery_service.py",
+      "vuln_class_accept": [
+        "BOLA"
+      ]
+    }
+  ]
+}

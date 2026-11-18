@@ -748,7 +748,7 @@ def _main(argv: list[str]) -> int:
     ap.add_argument(
         "--cau-hinh", default="full", help="Cấu hình prompt, tên file ở prompts/configs"
     )
-    ap.add_argument("--app", default="vampi", choices=["vampi", "crapi", "expensr"])
+    ap.add_argument("--app", default="vampi", choices=["vampi", "crapi", "expensr", "dvrestaurant"])
     ap.add_argument("--model", default="claude-opus-5")
     ap.add_argument("--ra", type=Path, default=None, help="Ghi hiện vật JSON vào đây")
     ap.add_argument(

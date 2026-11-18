@@ -44,7 +44,7 @@ thì hiệu số giữa chúng không quy về đâu được.
 
 Mỗi skill thuộc **đúng một** chuyên gia trong `prompts/experts.json`, và tập của các chuyên gia phải
 **phủ kín và không chồng** tập của cấu hình. Có phép kiểm khoá điều đó, vì một skill không thuộc
-chuyên gia nào là một **lớp lỗ hổng không ai được giao**, và triệu chứng là lớp đó im lặng chứ báo
+chuyên gia nào là một **lớp lỗ hổng không ai được giao**, và triệu chứng là lớp đó im lặng chứ không phải báo
 lỗi.
 
 Chuyên gia khác nhau **đúng ở tập skill**, không ở khối prompt: `tools/prompt.load_expert` lấy khối
@@ -82,7 +82,7 @@ hình là **tất định**, nên hiệu số giữa hai cấu hình quy về đ
 2. **Tập skill của chuyên gia phủ kín và không chồng** tập của cấu hình
 3. **Prompt là tất định** với một cấu hình cho trước
 4. **Skill framework chỉ khai sau khi đo trên chính app đó**
-5. **Không dặn agent phải nộp cái gì.** Dặn lớp lỗ hổng là chỉnh theo bộ chấm chứ theo mục tiêu
+5. **Không dặn agent phải nộp cái gì.** Dặn lớp lỗ hổng là chỉnh theo bộ chấm chứ không phải theo mục tiêu
 
 ## Hai chuyện đã đo được, và chúng nên đổi kỳ vọng của bạn
 
@@ -127,7 +127,7 @@ có thể là cộng ba trừ ba.
 con số phép kiểm trong tài liệu này là số của **cây nguồn** của nhóm phát triển, không phải thứ bạn
 chạy được.
 
-Lý do nó bị loại, và nó là lý do thật chứ một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
+Lý do nó bị loại, và nó là lý do thật chứ không phải một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
 thuộc hiện vật đo đạc của đồ án**, tức thư mục `runs/` cùng các bản ghim trong `docs/`, và 58 file
 phụ thuộc những script đo đạc cũng không đi kèm. Đưa cả `tests/` vào sẽ cho một bộ phép kiểm **đỏ
 phần lớn** vì thiếu dữ liệu, và một bộ kiểm đỏ sẵn thì không ai đọc.

@@ -42,7 +42,7 @@ rồi phán *"endpoint này nhiều khả năng có BOLA"* sẽ được chấm 
 request nào**, và lúc đó hiệu số giữa cấu hình đầy đủ với cấu hình "không có công cụ" không đo được
 cái nó định đo.
 
-**Bốn NHÓM LUẬT, theo thứ tự chạy.** Nói "nhóm" chứ "cửa" có lý do: `finding.py` có **36** chỗ
+**Bốn NHÓM LUẬT, theo thứ tự chạy.** Nói "nhóm" chứ không phải "cửa" có lý do: `finding.py` có **36** chỗ
 `raise FindingRejected`, trong đó `_submit` có **7** và `_check_evidence` có **6**. Bốn mục dưới đây
 là bốn **loại** điều kiện, không phải bốn chỗ từ chối. *(Sửa 12/10/2026 sau một lượt đánh giá tài
 liệu đếm ra con số thật.)*
@@ -72,7 +72,7 @@ Y"*, và một 404 nghĩa là máy chủ nói nó **không tìm thấy** tài ng
 phân quyền. Đo trước khi bật: 245 finding `phan_quyet` trên 26 thư mục run, **2** chạm nó.
 
 `MISCONFIGURATION` và `BOPLA` không có cửa **căn cứ** là **có chủ đích**: phép chứng minh của chúng
-là so **hai operation** chứ hai danh tính, ví dụ lấy một endpoint liệt kê làm đối chứng cho một
+là so **hai operation** chứ không phải hai danh tính, ví dụ lấy một endpoint liệt kê làm đối chứng cho một
 endpoint debug. `INVENTORY` và `UNSAFE_CONSUMPTION` thì **chưa ai làm cửa**, và đó là chỗ hở, xem
 mục dưới.
 
@@ -89,7 +89,7 @@ khuôn `/users/v1/{username}`.
 
 ### `http.py`: ba việc mà `curl` không tự làm
 
-Agent **có shell** nên nó gõ được `curl`. Đó là lý do kho bằng chứng đặt ở proxy chứ ở đây. File này
+Agent **có shell** nên nó gõ được `curl`. Đó là lý do kho bằng chứng đặt ở proxy chứ không phải ở đây. File này
 là lớp tiện dụng, cộng ba việc:
 
 - **Nhận `as_identity`, không nhận header `Authorization` thô.** Agent chọn *ai* gửi, không chọn
@@ -110,7 +110,7 @@ API nào cũng dùng 401, nên nó khai được theo app.
 ### `registry.py`: hai luật
 
 1. **`call` không bao giờ ném ra ngoài.** Mọi lỗi thành một `ToolResult` có `is_error`, vì lỗi của
-   tool là **thông tin gửi ngược cho model** chứ một sự cố của chương trình. Model đọc được lỗi thì
+   tool là **thông tin gửi ngược cho model** chứ không phải một sự cố của chương trình. Model đọc được lỗi thì
    nó sửa và thử lại, còn một exception lọt ra thì làm sập cả run
 2. **Schema sinh từ type hints**, không khai tay. Khai tay thì schema lệch khỏi chữ ký mà không ai
    biết
@@ -118,13 +118,13 @@ API nào cũng dùng 401, nên nó khai được theo app.
 ### `noi_dung_ngoai.py`: tách lời harness khỏi byte của mục tiêu
 
 Kết quả tool về cho model dưới dạng JSON hai khoá: `harness` cho thứ harness tự đo, `ngoai` cho thứ
-mục tiêu viết ra. **JSON chứ một dấu phân cách**, vì một dấu phân cách bất kỳ là chuỗi mà mục tiêu
+mục tiêu viết ra. **JSON chứ không phải một dấu phân cách**, vì một dấu phân cách bất kỳ là chuỗi mà mục tiêu
 gõ được, kể cả một nonce ngẫu nhiên, vì nonce nằm trong context nên mục tiêu đọc được nó.
 
 ### `replay.py`: tất định, không có model nào tham gia
 
 Gửi lại cặp đối chứng và đòi khác biệt **đúng hướng**. Kết quả mang nhãn `nguon: may_do`, khác
-`judge.json` mang `model_tu_khai`. **Bốn** trạng thái chứ hai, và trạng thái `khong_chay_duoc` tách
+`judge.json` mang `model_tu_khai`. **Bốn** trạng thái chứ không phải hai, và trạng thái `khong_chay_duoc` tách
 riêng cố ý: gộp một sự cố hạ tầng vào `unverified` là để một lỗi vận hành đi vào bảng kết quả dưới
 dạng một finding đáng ngờ.
 
@@ -173,7 +173,7 @@ siết một cửa, câu hỏi đầu tiên là *"skill nào đang dạy agent l
 con số phép kiểm trong tài liệu này là số của **cây nguồn** của nhóm phát triển, không phải thứ bạn
 chạy được.
 
-Lý do nó bị loại, và nó là lý do thật chứ một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
+Lý do nó bị loại, và nó là lý do thật chứ không phải một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
 thuộc hiện vật đo đạc của đồ án**, tức thư mục `runs/` cùng các bản ghim trong `docs/`, và 58 file
 phụ thuộc những script đo đạc cũng không đi kèm. Đưa cả `tests/` vào sẽ cho một bộ phép kiểm **đỏ
 phần lớn** vì thiếu dữ liệu, và một bộ kiểm đỏ sẵn thì không ai đọc.
@@ -204,7 +204,7 @@ vì `scripted` 0 usd nên vòng phản hồi là vài giây.
 
 ### Và một luật của repo áp cho khối này
 
-Một phép kiểm **chống trôi**, tức loại khoá một tính chất chứ kiểm hành vi một hàm, phải mang trong
+Một phép kiểm **chống trôi**, tức loại khoá một tính chất chứ không phải kiểm hành vi một hàm, phải mang trong
 docstring một dòng `Phép đột biến:` nói đã **cố ý phá** tính chất đó bằng cách nào và phép kiểm đã
 **đỏ**. Chạy bằng `python scripts/dot_bien.py`, đừng chạy bằng tay: vòng làm tay bằng `cp` cho kết
 quả **sai cả hai chiều**, và chiều báo xanh một phép đột biến không bắt được là chiều không ai thấy.

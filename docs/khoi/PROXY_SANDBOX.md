@@ -9,7 +9,7 @@ một thay đổi ở đây có thể làm một request đi tới mục tiêu m
 **`proxy/`:** mọi traffic đi ra đều qua đây, luật cho phép hay chặn, và **ghi kho bằng chứng**.
 
 **`sandbox/`:** container của agent, mạng cách ly, CA cert, và chạy lệnh shell của agent **bên
-trong** container chứ trên máy bạn.
+trong** container chứ không phải trên máy bạn.
 
 ## Từng file
 
@@ -49,7 +49,7 @@ responses(id, request_id, ...)
 ket_cuc(request_id, loai, chi_tiet, ...)      -- thêm 12/10/2026
 ```
 
-**Vì sao nó ở proxy chứ ở `tools/http.py`:** agent gửi bằng tool hay gửi bằng `curl` trong shell đều
+**Vì sao nó ở proxy chứ không phải ở `tools/http.py`:** agent gửi bằng tool hay gửi bằng `curl` trong shell đều
 rơi vào **cùng một log với cùng một dãy id**, nên câu hỏi *"request này đi đường nào"* biến mất. Nếu
 bạn chuyển việc ghi sang tool thì mọi request qua shell thành vô hình.
 
@@ -130,7 +130,7 @@ request **đã tới** mục tiêu. Chiều an toàn là `loi`, vì `timeout` l�
 con số phép kiểm trong tài liệu này là số của **cây nguồn** của nhóm phát triển, không phải thứ bạn
 chạy được.
 
-Lý do nó bị loại, và nó là lý do thật chứ một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
+Lý do nó bị loại, và nó là lý do thật chứ không phải một lựa chọn tuỳ tiện: **83 trên 115 file phép kiểm phụ
 thuộc hiện vật đo đạc của đồ án**, tức thư mục `runs/` cùng các bản ghim trong `docs/`, và 58 file
 phụ thuộc những script đo đạc cũng không đi kèm. Đưa cả `tests/` vào sẽ cho một bộ phép kiểm **đỏ
 phần lớn** vì thiếu dữ liệu, và một bộ kiểm đỏ sẵn thì không ai đọc.

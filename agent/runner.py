@@ -23,6 +23,8 @@ from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
 from typing import Any
 
+from agent.canh_muc_tieu import tu_moi_truong
+from agent.cua_chot import CuaChot
 from agent.doi_chieu import dem_request_lap
 from agent.record import RunMeta, RunRecord, prompt_hash
 from agent.tools import build_registry
@@ -51,6 +53,7 @@ from tools.prompt import (
     expert_names,
     load_config,
     load_expert,
+    lop_cua_skill,
     resolve_skills,
 )
 from tools.spec import Spec
@@ -291,6 +294,24 @@ def run(
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
+    # **Ghi `system_prompt.txt` cho MỌI backend**, không chỉ cho `agent_sdk`.
+    #
+    # **Vì sao, 19/10/2026.** `backends/sdk_options.py` ghi file này như một hệ quả của việc truyền
+    # prompt qua `--system-prompt-file`, nên backend `scripted` **không** sinh ra nó. Hệ quả:
+    # `check-muc5` phép 1 so từng byte `system_prompt.txt` với bản render lại, và nó chỉ chứng nhận
+    # được bằng một **run thật**, tức mỗi lần sửa một skill là mỗi lần mục kiểm chứng 5 mất chứng
+    # nhận cho tới khi ai đó tiêu hạn mức.
+    #
+    # Chuyện đó xảy ra **hai lần trong hai ngày**: 18/10 khi lô Kali thêm hai mục tri thức, và 19/10
+    # khi khe token tự ký thêm `nguon_goc` vào skill. Mục `[VỠ]` 18/10 đã khuyến nghị đúng bản chữa
+    # này và hoãn nó vì nó đổi vân tay. Nay nó đi cùng một lô đổi vân tay đã có lý do khác, nên nó
+    # không tốn thêm lần đổi nào.
+    #
+    # Ghi ở đây chứ trong backend: prompt được lắp ở đây, và một backend không phải chỗ quyết hiện
+    # vật nào của run tồn tại. Đường `agent_sdk` vẫn ghi lại cùng nội dung qua `sdk_options`, và
+    # hai lần ghi cùng nội dung là vô hại.
+    (out / "system_prompt.txt").write_text(system_prompt, encoding="utf-8")
+
     # Nonce phải giống nhau ở hai bên: tool HTTP gắn nó vào header, addon proxy so nó. Addon
     # đọc từ `API_AGENT_SOURCE_NONCE` lúc mitmdump khởi động, nên harness phải dùng đúng biến
     # đó chứ không tự sinh. Tự sinh thì không bên nào khớp và **mọi** request bị ghi là
@@ -399,13 +420,69 @@ def run(
             budget=tracker,
             refresh_on=config.refresh_on,
         )
-        findings = FindingStore(evidence=evidence, spec=spec)
+        # `danh_tinh` cho `tools.finding._doc_duoc_cua_nguoi_khac`. Bảng này đã đi tới
+        # `RunRecord.danh_tinh` từ trước, patch 12/10/2026 nối nó tới bộ gác finding nữa.
+        findings = FindingStore(evidence=evidence, spec=spec, danh_tinh=identities.usernames())
         # Truyền `record` vào để tool `submit_finding` ghi ra đĩa **ngay**. Trước đó việc ghi
         # chỉ xảy ra trong khối `finally`, nên lời hứa "ghi ngay sau mỗi finding" không được
         # cài đặt và một lần kill ở phút 39 là mất sạch.
         # Sandbox dựng **trước** sổ tool, vì tool `shell` chỉ có mặt khi có container.
         sandbox = _mo_sandbox(stack, config, proxy_url, record, transport, mang)
-        registry = build_registry(spec, http, findings, evidence, identities, record, sandbox)
+        # **`tool_them` phải tới đây, và ngày 19/10/2026 nó KHÔNG tới.** Nhánh `full_v6` chạy
+        # trọn 3 run với một registry y hệt `full`, nên tool `do_phu_con_thieu` được khai trong
+        # cấu hình mà không bao giờ vào sổ tool, và thí nghiệm đã ghi trước **không chạy**. Xem
+        # mục `[VỠ]` ngày 19/10/2026. Phép kiểm cũ xanh vì nó gọi `build_registry` trực tiếp với
+        # `tool_them`, tức nó kiểm đường ống mà không kiểm chỗ **cắm** đường ống.
+        # Bộ canh mục tiêu, bật khi ma trận khai tên container. Xem `agent/canh_muc_tieu.py`.
+        canh = tu_moi_truong(config.base_url, os.environ)
+        registry = build_registry(
+            spec,
+            http,
+            findings,
+            evidence,
+            identities,
+            record,
+            sandbox,
+            tool_them=prompt_cfg.tool_them,
+            canh_muc_tieu=canh,
+        )
+        # Vân tay **sổ tool đã dựng**, không phải `prompt_cfg.tool_them` đã khai. Đây là trường
+        # duy nhất trong `run.json` phân biệt được hai nhánh của trục tool, và nó thiếu đúng vào
+        # ngày trục đó chạy lần đầu. Xem `RunRecord.ghi_van_tay_tool`.
+        record.ghi_van_tay_tool(registry.names())
+        # Cửa chốt trước khi agent gốc dừng. Xem `agent/cua_chot.py`.
+        #
+        # **`chuyen_gia_can` chỉ khai khi cấu hình thật sự có chuyên gia.** Một cấu hình không bung
+        # chuyên gia nào, ví dụ `no_coordination`, thì "chưa bung đủ" là trạng thái **đúng theo
+        # thiết kế** của nó, và chặn vì chuyện đó là chặn một ô ablation vì chính biến nó đang đo.
+        chuyen_gia_da_bung: set[str] = set()
+        registry.ghi_chuyen_gia_da_bung = chuyen_gia_da_bung.add
+        registry.cua_chot = CuaChot(
+            evidence,
+            spec,
+            con_ngan_sach=lambda: not tracker.exhausted(),
+            chuyen_gia_can=(
+                tuple(expert_names(prompt_cfg)) if "coordination" in prompt_cfg.blocks else ()
+            ),
+            chuyen_gia_da_bung=lambda: set(chuyen_gia_da_bung),
+            oracle_bat=prompt_cfg.cua_chot_oracle,
+            # Mục 355: trước 11/11/2026 dòng này không có, nên `so_lan` lấy mặc định 1 của
+            # constructor và cửa nói đúng một câu mỗi run trong khi agent xin dừng trung bình 6,0
+            # lần. Mặc định của trường cấu hình cũng là 1, nên nhánh mốc không đổi hành vi.
+            so_lan=prompt_cfg.cua_chot_so_lan,
+            # Điều kiện thứ tư, mục 358. Danh sách lớp suy từ **skill của cấu hình**, không từ
+            # đáp án, nên chiều dữ liệu một chiều của `KIEN_TRUC.md` chốt 3 còn nguyên.
+            lop_co_skill=(
+                sorted({v for k, v in lop_cua_skill().items() if k in set(prompt_cfg.skills)})
+                if prompt_cfg.cua_chot_lop_im_lang
+                else ()
+            ),
+            lop_da_nop=lambda: {str(f.vuln_class) for f in findings.all()},
+            # Bộ đếm riêng cho khoảng trống chuyên gia, mục 374. Mặc định của trường cấu hình là
+            # `False`, nên nhánh mốc và 12 ô `no_*` không đổi một byte hành vi.
+            dem_rieng_chuyen_gia=prompt_cfg.cua_chot_dem_rieng_chuyen_gia,
+            truong_khong_tran=prompt_cfg.cua_chot_truong_khong_tran,
+        )
 
         if config.identities:
             # Đăng nhập hết trước khi run bắt đầu, để addon proxy biết đủ token ngay từ
@@ -443,16 +520,20 @@ def run(
         )
         result_holder: RunResult | None = None
         try:
-            result_holder = backend.run(
-                system=system_prompt,
-                task=_task(spec, config),
-                registry=registry,
-                budget=Budget(
-                    max_turns=config.max_turns,
-                    max_tool_calls=plan.max_requests * config.tool_calls_per_request,
-                ),
-            )
+            with canh.chay_nen() if canh is not None else contextlib.nullcontext():
+                result_holder = backend.run(
+                    system=system_prompt,
+                    task=_task(spec, config),
+                    registry=registry,
+                    budget=Budget(
+                        max_turns=config.max_turns,
+                        max_tool_calls=plan.max_requests * config.tool_calls_per_request,
+                    ),
+                )
         finally:
+            if canh is not None:
+                record.ghi_hoi_sinh(canh.su_kien())
+            record.ghi_cua_chot(registry.cua_chot.tom_tat())
             http.close()
             # Hạ proxy **trước** khi đếm lần cuối. Còn sống thì nó còn ghi được, nên một
             # request do shell bắn nền có thể rơi vào kho bằng chứng sau lúc đếm, và
@@ -943,6 +1024,11 @@ def _mo_sandbox(
         record.note(f"không dựng được sandbox nên run này **không có** tool `shell`: {exc}")
         return None
     record.note(f"sandbox {hop.name} đang chạy, tool `shell` gõ lệnh vào đó qua `docker exec`")
+    # Id ảnh vào `run.json`. Xem `RunRecord.ghi_anh_sandbox` cho lý do nó cần, và vì sao nó đứng
+    # **cạnh** `code_sha256` chứ thay nó.
+    from sandbox.supervisor import anh_id
+
+    record.ghi_anh_sandbox(anh_id(settings.image))
     return hop
 
 
@@ -1021,7 +1107,14 @@ def _login_sender(
                 # ngân sách không đếm nó.
                 gui["X-Api-Agent-Source"] = nonce
                 gui["X-Api-Agent-Kind"] = INFRA
-            resp = client.request(method, path, json=body, headers=gui)
+            # `data=` cho form-urlencoded, `json=` cho mọi kiểu còn lại. Chọn theo header mà
+            # `LoginFlow.content_type` đã khai, chứ đoán: `dvrestaurant` dùng
+            # `OAuth2PasswordRequestForm` của FastAPI nên `POST /token` chỉ nhận form, và gửi JSON
+            # vào đó trả 422 với một thông điệp chỉ về credential.
+            if gui.get("Content-Type") == "application/x-www-form-urlencoded":
+                resp = client.request(method, path, data=body, headers=gui)
+            else:
+                resp = client.request(method, path, json=body, headers=gui)
             try:
                 payload = resp.json()
             except ValueError:
@@ -1096,7 +1189,7 @@ def _prompt_chuyen_gia(cfg: PromptConfig, frameworks: Sequence[str]) -> dict[str
     """
     if "coordination" not in cfg.blocks:
         return {}
-    return {ten: assemble(load_expert(ten, cfg), frameworks) for ten in expert_names()}
+    return {ten: assemble(load_expert(ten, cfg), frameworks) for ten in expert_names(cfg)}
 
 
 def _make_backend(

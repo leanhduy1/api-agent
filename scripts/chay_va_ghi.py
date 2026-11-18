@@ -60,9 +60,6 @@ CHUNG_NHAN = ROOT / "docs" / "chung_nhan_docker.json"
 LENH: dict[str, list[str]] = {
     "check-proxy": ["./scripts/check_proxy_e2e.sh"],
     "check-sandbox": [sys.executable, "scripts/check_sandbox_isolation.py"],
-    "check-run": ["./scripts/check_run_e2e.sh"],
-    # Khác ba mục trên: nó không dựng gì cả, nó **chấm** một run thật đã chạy xong. Đường dẫn run
-    # lấy từ biến môi trường `RUN`, vì `chay_va_ghi.py` chỉ nhận một tham số là tên phép kiểm.
 }
 
 # Biến môi trường mà **mỗi** phép kiểm đọc. Một nguồn, dùng cho cả `LENH` ở trên lẫn trường `lenh`

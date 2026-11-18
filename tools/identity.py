@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,48 @@ from typing import Any
 # Tên dành riêng cho việc gửi request khi chưa đăng nhập. Thử một endpoint ở trạng thái
 # khuyết danh là một phép thử thật, không phải lỗi, nên nó có tên đàng hoàng.
 ANONYMOUS = "anonymous"
+
+# Tiền tố của danh tính mà **agent tự dựng token**, khai qua `khai_tu_ky`. Tách bằng tiền tố chứ
+# bằng một trường riêng, vì tên danh tính là thứ đi vào `evidence.sqlite` cột `identity`, nên tiền
+# tố làm cho mọi phép đọc về sau phân biệt được hai loại mà không cần tra bảng nào.
+#
+# **Vì sao cơ chế này tồn tại, 18/10/2026.** `proxy/policy.py` từ chối mọi `Authorization` không
+# khớp danh tính đang quản lý, và hàng rào đó đúng: nó chặn ca agent nhặt token thật của người khác
+# từ kho bằng chứng rồi gửi dưới `as_identity="anonymous"`, tức một khác biệt thật với nguyên nhân
+# giả. Nhưng nó cũng chặn một lớp lỗ hổng **thật và đo được**: khoá ký yếu. Dòng `vampi-09` và
+# `expensr-15` đều cần gửi một token **tự ký** mới chứng minh được, và `expensr-15` đã được nhóm đo
+# bằng tay ngoài agent, tức năng lực thiếu đúng ở chỗ agent không làm được việc người làm được.
+#
+# Tra Strix: `vendor/strix/strix/skills/vulnerabilities/authentication_jwt.md:161` nói thẳng *"Use
+# `jwt_tool` to mint a token under a key you control"*, tức Strix cho tự ký thoải mái. **Không chép
+# nguyên**: Strix không có chokepoint ghi bằng chứng nên nó không mất gì, còn ở đây proxy **là** bộ
+# ghi. Nên bản này mở đúng một khe: tự ký được, nhưng phải **khai trước**, và khe đó đóng lại với
+# token của bất kỳ danh tính đang quản lý. Xem `docs/DIVERGENCE.md`.
+TIEN_TO_TU_KY = "tu_ky:"
+
+# Tiền tố cho danh tính mà **mục tiêu tự cấp token**, cho một tài khoản agent tự đăng ký.
+#
+# **Vì sao nó tồn tại, 19/10/2026, và nó là một chỗ vỡ đo được.** Ba run `runs/sau-kali` dùng
+# `khai_token_tu_ky` 2, 4 và 7 lần. Đọc `ly_do` từng lần: trong 7 lần của `lan-3` thì **hai** là
+# token tự ký thật bằng khoá đã crack, còn **năm** là token do **chính mục tiêu cấp** cho các tài
+# khoản mà agent tự đăng ký qua `POST /users/v1/register`.
+#
+# Năm lần kia là một cách dùng hợp lý mà tôi không lường: bảng danh tính chốt lúc cấu hình, nên một
+# agent đăng ký tài khoản mới **không có đường nào** gửi request dưới tài khoản đó, trừ khe này.
+#
+# Nhưng cả hai loại được ghi vào `evidence.sqlite` dưới **cùng** tiền tố `tu_ky:`, tức một token
+# lấy hợp lệ **đọc thành** "agent tự ký". Hai nguồn gốc rất khác nhau bị gộp một nhãn, mà tiền tố
+# được dựng ra **chính để** phân biệt nguồn gốc. Xem mục `[VỠ]` ngày 18/10/2026.
+TIEN_TO_DAT = "dat:"
+
+# Từ vựng **đóng** cho nguồn gốc của một token khai. Đóng chứ tự do: một chuỗi tự do ở đây làm
+# chính cái phân biệt này thành lời khai không kiểm được, đúng loại 2 mục "Phản biện Strix".
+NGUON_GOC: dict[str, str] = {
+    "tu_ky": TIEN_TO_TU_KY,
+    "muc_tieu_cap": TIEN_TO_DAT,
+}
+
+_TEN_TU_KY_HOP_LE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 
 
 class IdentityError(Exception):
@@ -53,6 +96,18 @@ class LoginFlow:
     body: dict[str, Any]
     token_path: tuple[str, ...]
     header: str
+    # Kiểu nội dung của thân request đăng nhập. Mặc định JSON, vì ba app đầu đều nhận JSON.
+    #
+    # **Vì sao nó phải khai được, 18/10/2026.** `dvrestaurant` dùng FastAPI với
+    # `OAuth2PasswordRequestForm`, nên `POST /token` của nó **chỉ** nhận
+    # `application/x-www-form-urlencoded`, kiểm được trong `targets/dvrestaurant/openapi.json`. Gửi
+    # JSON vào đó trả 422, và triệu chứng là `đăng nhập danh tính 'user1' thất bại, mục tiêu trả
+    # 422`, một thông điệp chỉ về credential chứ về kiểu nội dung, tức nó đẩy người đọc đi sai chỗ.
+    #
+    # Khai ở đây chứ dò theo đặc tả: đặc tả có khai `content` của `requestBody`, nhưng đọc nó ra để
+    # tự chọn là thêm một đường suy luận ngầm vào chỗ mà một cấu hình sai phải **nói ra**. Cùng lý
+    # lẽ với `base_url` phải khai dù `servers` đã có.
+    content_type: str = "application/json"
 
     def render_body(self, username: str, password: str) -> dict[str, Any]:
         rendered = _render(self.body, {"username": username, "password": password})
@@ -95,9 +150,78 @@ class IdentityManager:
         # với lý do "không khớp danh tính nào đang quản lý", và triệu chứng trông y hệt
         # một lỗi phân quyền của target.
         self._proxy_map_path = Path(proxy_map_path) if proxy_map_path else None
+        # Danh tính agent tự dựng token, tên đầy đủ (có tiền tố) sang token. Tách khỏi `_tokens`
+        # để `proxy_map` xếp danh tính đang quản lý **sau**, tức một khai báo không bao giờ che
+        # được một danh tính thật kể cả nếu các cửa kiểm ở `khai_tu_ky` có lỗ.
+        self._tu_ky: dict[str, str] = {}
 
     def names(self) -> list[str]:
         return sorted(self._config.credentials)
+
+    def names_tu_ky(self) -> list[str]:
+        """Tên đầy đủ của các danh tính tự ký đã khai, kèm tiền tố."""
+        return sorted(self._tu_ky)
+
+    def khai_tu_ky(self, ten: str, token: str, nguon_goc: str = "tu_ky") -> str:
+        """Khai một token agent cầm được. Trả về tên danh tính đầy đủ, kèm tiền tố.
+
+        `nguon_goc` là `"tu_ky"` khi agent **tự ký** token, hoặc `"muc_tieu_cap"` khi token do
+        **mục tiêu cấp** cho một tài khoản agent tự đăng ký. Tiền tố của tên đi theo nó, `tu_ky:`
+        so `dat:`, nên kho bằng chứng phân biệt được hai nguồn gốc.
+
+        **Mặc định là `"tu_ky"`** để giữ nguyên nghĩa của mọi lời gọi viết trước 19/10/2026, lúc
+        khe này chỉ có một nguồn gốc. Tool `khai_token_tu_ky` thì **đòi** tham số này tường minh,
+        vì chỗ duy nhất biết nguồn gốc là agent.
+
+        Năm cửa kiểm, và hai cửa cuối là phần an toàn của cả cơ chế:
+
+        1. Tên theo khuôn hẹp, vì nó đi vào cột `identity` của kho bằng chứng
+        2. Tên không trùng một danh tính đang quản lý, và chưa khai lần nào. **Không cho khai
+           lại**: một tên mang hai token trong cùng một run làm mọi cặp đối chứng dùng tên đó mất
+           nghĩa, mà kho bằng chứng chỉ ghi tên
+        3. Token không rỗng và không chứa ký tự xuống dòng hay khoảng trắng đầu cuối, tức không
+           tiêm được header
+        4. **Token không phải token của một danh tính đang quản lý.** Đây là ca mà hàng rào cũ
+           tồn tại để chặn, nguyên văn ở `proxy/policy.py`: nhặt token thật của người khác rồi gửi
+           dưới một nhãn khác, cho ra một khác biệt thật với nguyên nhân giả
+        5. **Header dựng ra không được trùng một khoá đã có trong `proxy_map`.** Cửa 4 kiểm giá
+           trị token, cửa này kiểm chuỗi header sau khi render, nên nó phủ cả ca hai dạng token
+           khác nhau render ra cùng một header
+        """
+        if nguon_goc not in NGUON_GOC:
+            raise IdentityError(f"nguon_goc phải thuộc {sorted(NGUON_GOC)}, nhận {nguon_goc!r}")
+        tien_to = NGUON_GOC[nguon_goc]
+        ten = (ten or "").strip()
+        if not _TEN_TU_KY_HOP_LE.match(ten):
+            raise IdentityError(
+                "tên danh tính tự ký phải là chữ thường, số, gạch ngang hoặc gạch dưới, "
+                "bắt đầu bằng chữ hoặc số, dài tối đa 32 ký tự"
+            )
+        day_du = f"{tien_to}{ten}"
+        if ten in self._config.credentials or ten == ANONYMOUS:
+            raise IdentityError(
+                f"{ten!r} là tên của một danh tính đang quản lý, chọn tên khác cho token tự ký"
+            )
+        if day_du in self._tu_ky:
+            raise IdentityError(
+                f"{day_du!r} đã khai trong run này. Một tên mang hai token làm mọi cặp đối "
+                f"chứng dùng tên đó mất nghĩa, vì kho bằng chứng chỉ ghi tên"
+            )
+        if not token or token != token.strip() or any(c.isspace() for c in token):
+            raise IdentityError("token tự ký không được rỗng hay chứa khoảng trắng")
+        if token in set(self._tokens.values()):
+            raise IdentityError(
+                "token này là token của một danh tính đang quản lý. Gửi nó dưới một tên khác "
+                "làm phép đối chứng đổi danh tính mất nghĩa, dùng as_identity của danh tính đó"
+            )
+        header = self._config.login.header.format(token=token)
+        if header in self.proxy_map():
+            raise IdentityError(
+                "header dựng từ token này trùng một danh tính đang quản lý, xem lý do ở cửa trên"
+            )
+        self._tu_ky[day_du] = token
+        self._publish()
+        return day_du
 
     def usernames(self) -> dict[str, str]:
         """Bảng từ **tên danh tính** sang **username** của nó, không có mật khẩu.
@@ -115,6 +239,11 @@ class IdentityManager:
         """
         if name == ANONYMOUS:
             return None
+        if name.startswith(tuple(NGUON_GOC.values())):
+            tok = self._tu_ky.get(name)
+            if tok is None:
+                raise IdentityError(f"chưa khai danh tính tự ký {name!r}, gọi khai_tu_ky trước")
+            return self._config.login.header.format(token=tok)
         cred = self._credential(name)
         token = self._tokens.get(name)
         if token is None:
@@ -160,7 +289,11 @@ class IdentityManager:
     def proxy_map(self) -> dict[str, str]:
         """Bảng từ giá trị header `Authorization` sang tên danh tính, cho addon proxy."""
         header = self._config.login.header
-        return {header.format(token=tok): name for name, tok in self._tokens.items()}
+        # Tự ký trước, đang quản lý **sau**: dict giữ giá trị ghi sau, nên một khai báo không bao
+        # giờ che được một danh tính thật, kể cả khi các cửa kiểm của `khai_tu_ky` có lỗ.
+        ra = {header.format(token=tok): name for name, tok in self._tu_ky.items()}
+        ra.update({header.format(token=tok): name for name, tok in self._tokens.items()})
+        return ra
 
     def write_proxy_map(self, path: str | Path) -> None:
         _atomic_write(Path(path), json.dumps(self.proxy_map(), ensure_ascii=False, indent=2))
@@ -184,7 +317,7 @@ class IdentityManager:
             flow.method,
             flow.path,
             flow.render_body(cred.username, cred.password),
-            {"Content-Type": "application/json"},
+            {"Content-Type": flow.content_type},
         )
         if reply.status >= 400:
             raise IdentityError(
@@ -367,6 +500,7 @@ def identities_from_dict(raw: dict[str, Any]) -> IdentityConfig:
         body=dict(login.get("body") or {}),
         token_path=tuple(str(k) for k in login.get("token_path") or ["token"]),
         header=str(login.get("header", "Bearer {token}")),
+        content_type=str(login.get("content_type", "application/json")),
     )
 
     creds: dict[str, Credential] = {}

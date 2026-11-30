@@ -197,6 +197,26 @@ Model lấy từ `configs/<app>.yaml`, và litellm tự hiểu prefix nhà cung 
   có phép kiểm, nhưng chúng chạy bằng một hàm giả. Run thật đầu tiên bằng backend này là lần đầu
   hình dạng response thật của litellm được thử
 
+**`--backend litellm_coord`** là cùng vòng lặp litellm nhưng có điều phối: agent gốc tự giao việc
+cho bốn chuyên gia qua một tool tự dựng tên `giao_viec`, hai tầng agent-gốc/chuyên-gia như
+`agent_sdk`. Khác `agent_sdk` ở ba chỗ: chạy **tuần tự không song song**, lượt chuyên gia đếm vào
+cột riêng (`subagent_turns`), và chuyên gia không giao việc tiếp được. Dùng với cấu hình prompt
+`full_coord_litellm` (khối `coordination_litellm` thay cho `coordination`, vì khối đó nói "chạy
+song song" — sai cho đường litellm):
+
+```bash
+.venv/bin/python -m agent run \
+  --spec targets/vampi/openapi3.yml \
+  --config configs/vampi.yaml \
+  --backend litellm_coord \
+  --prompt-config full_coord_litellm \
+  --out runs/thu-litellm-coord
+```
+
+Không có mục `--prompt-config` thì cấu hình `full` của `--config` sẽ nạp khối `coordination` (tool
+`Agent`), và agent gốc gọi một tool không tồn tại trên đường này. Xem docstring
+`backends/litellm.py` cho chi tiết cơ chế.
+
 Chạy bằng model thật:
 
 ```bash

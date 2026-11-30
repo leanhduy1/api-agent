@@ -49,7 +49,7 @@ không còn là cùng một tool nữa.
 | `skills/` | kho skill markdown theo lớp lỗ hổng | là dữ liệu |
 | `configs/` | cấu hình môi trường từng app: `base_url`, danh tính, trần | là dữ liệu |
 | `targets/` | đặc tả OpenAPI và script dựng lab | là dữ liệu |
-| `backends/` | `scripted` cho test, `agent_sdk` mặc định, `litellm` dự phòng | **có** |
+| `backends/` | `scripted` cho test, `agent_sdk` mặc định, `litellm`/`litellm_coord` dự phòng | **có** |
 | `agent/` | vòng đời một run: lắp prompt, đăng ký tool, ghi hiện vật | **có** |
 | `eval/` | độ phủ, bộ chấm, ma trận đo đạc | không |
 
@@ -122,7 +122,8 @@ model được phép bỏ trống một trường, nó phải có default, khôn
 |---|---|---|
 | `scripted` | test, CI, phép thử âm. Phát lại một kịch bản JSON viết sẵn | **không** |
 | `agent_sdk` | chạy thật. Mặc định của mọi phép đo | có |
-| `litellm` | dự phòng cho model khác. **Đường tích hợp thật chưa chạy lần nào** | có |
+| `litellm` | dự phòng cho model khác, một agent. **Đường tích hợp thật chưa chạy lần nào** | có |
+| `litellm_coord` | như `litellm`, cộng điều phối động qua tool `giao_viec` (tuần tự, không song song). Cũng **chưa chạy thật** | có |
 
 `scripted` là lý do bộ phép kiểm chạy được mà không tốn gì. Mọi thay đổi ở `tools/finding.py` nên
 có một phép kiểm đi qua `scripted` trước khi nó được tin.

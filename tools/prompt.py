@@ -446,7 +446,8 @@ def load_expert(name: str, config: PromptConfig) -> PromptConfig:
     `docs/PLAN.md` chặng 2 tuần 5: "Khai báo 3-4 `AgentDefinition`, mỗi cái một prompt và một bộ
     skill". Ở đây mỗi chuyên gia khác agent gốc đúng **hai** chỗ, không hơn:
 
-    1. Bỏ khối `coordination`, vì chuyên gia không giao việc cho ai
+    1. Bỏ khối `coordination` (hay biến thể của nó, ví dụ `coordination_litellm`), vì chuyên gia
+       không giao việc cho ai
     2. Tập skill hẹp lại còn nhóm lỗ hổng của nó
 
     **Khối không khai lại trong `prompts/experts.json`**, nó lấy từ `config` rồi lọc. Khai lại thì
@@ -484,7 +485,11 @@ def load_expert(name: str, config: PromptConfig) -> PromptConfig:
     return PromptConfig(
         name=f"{config.name}__{name}",
         description=str(ky["description"]),
-        blocks=tuple(b for b in config.blocks if b != "coordination"),
+        # `startswith` chứ so đúng chữ: lọc cả `coordination_litellm`, khối điều phối cho backend
+        # `litellm_coord` (thêm 30/11/2026). So đúng chữ bỏ sót nó, và chuyên gia nhận luôn khối
+        # dạy giao việc trong khi bản thân nó không có tool `giao_viec`, tức dạy nó một thứ nó
+        # không làm được.
+        blocks=tuple(b for b in config.blocks if not b.startswith("coordination")),
         skills=cua_no,
         use_frameworks=config.use_frameworks,
         use_tools=config.use_tools,
@@ -527,7 +532,9 @@ def assemble(config: PromptConfig, frameworks: Sequence[str] = ()) -> str:
                 f"khối {name!r} rỗng sau khi gỡ chú thích. Một khối chỉ có chú thích sẽ lặng "
                 f"lẽ biến mất khỏi prompt, và cấu hình vẫn khai là có nó"
             )
-        if name == "coordination" and config.chuyen_gia_ghi_de:
+        # `startswith` chứ so đúng chữ, cùng lý do với `load_expert`: `coordination_litellm`
+        # cũng phải được viết lại bảng chuyên gia khi cấu hình có `chuyen_gia_ghi_de`.
+        if name.startswith("coordination") and config.chuyen_gia_ghi_de:
             khoi = _va_bang_chuyen_gia(khoi, config)
         parts.append(khoi)
 

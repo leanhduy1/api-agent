@@ -19,7 +19,7 @@ Phần cơ bản về *cách thêm* nằm ở `docs/MO_RONG_SKILL.md`. File này
 | nhóm | khối |
 |---|---|
 | **nền**, gần như mọi cấu hình đều có | `role`, `scope`, `method`, `evidence`, `identity`, `budget` |
-| **phương pháp luận**, là thứ đồ án đo | `spec_reasoning`, `resource_graph`, `differential_testing`, `response_misreading`, `closure`, `finding_granularity`, `severity`, `coordination`, `reporting`, `budget_discipline` |
+| **phương pháp luận**, là thứ đồ án đo | `spec_reasoning`, `resource_graph`, `differential_testing`, `response_misreading`, `closure`, `finding_granularity`, `severity`, `coordination` (và biến thể `coordination_litellm` cho backend `litellm_coord`, thêm 30/11/2026), `reporting`, `budget_discipline` |
 | **thí nghiệm**, đặt trong thư mục riêng | `v2/` 2 khối, `v3/` 2 khối, `v5/` 2 khối |
 
 Cộng `no_tools_notice.md` và `reference_lookup.md` cho hai cấu hình đặc biệt.
@@ -48,8 +48,9 @@ chuyên gia nào là một **lớp lỗ hổng không ai được giao**, và tr
 lỗi.
 
 Chuyên gia khác nhau **đúng ở tập skill**, không ở khối prompt: `tools/prompt.load_expert` lấy khối
-từ chính cấu hình đang chạy rồi bỏ `coordination`. Khai lại khối ở `experts.json` sẽ lệch khi cấu
-hình đổi, và lúc đó chuyên gia chạy bằng luật cũ **mà không gì báo**.
+từ chính cấu hình đang chạy rồi bỏ khối điều phối (`coordination` hoặc `coordination_litellm`, so
+bằng `startswith` chứ đúng chữ). Khai lại khối ở `experts.json` sẽ lệch khi cấu hình đổi, và lúc đó
+chuyên gia chạy bằng luật cũ **mà không gì báo**.
 
 ### 4 skill framework, và chúng chỉ được khai sau khi ĐO
 

@@ -25,7 +25,7 @@ vật, in tiến độ, và một validator judge.
 | `backends/agent_sdk.py` | **876** | Backend `claude-agent-sdk`, mặc định | `test_agent_sdk_translate.py` 43 |
 | `backends/sdk_options.py` | 572 | Cấu hình SDK, và **cách đọc chi phí cho đúng** | `test_agent_sdk_options.py` 41 |
 | `backends/base.py` | 450 | Kiểu dữ liệu chung. Biên giới với LLM | |
-| `backends/litellm.py` | | Backend dự phòng. **Đường thật chưa chạy lần nào** | 14 phép, đều bơm `completion` giả |
+| `backends/litellm.py` | | Backend dự phòng: một agent (`LitellmBackend`) hoặc điều phối động qua tool `giao_viec` (`LitellmCoordBackend`, thêm 30/11/2026). **Đường thật chưa chạy lần nào** | không đi kèm bản này, xem "Bộ phép kiểm đơn vị" dưới |
 | `backends/scripted.py` | 118 | Phát lại tool call viết sẵn. **0 token** | `test_scripted_backend.py` 8 |
 
 ## Cách tiếp cận của từng phần
@@ -130,9 +130,12 @@ test được bằng pytest **không cần mạng và không tốn hạn mức**
 
 ## Chỗ còn hở
 
-1. **`backends/litellm.py` chưa chạy thật lần nào.** 14 phép kiểm đều bơm một `completion` giả, nên
-   đường tích hợp thật là chỗ chưa ai đi. Dấu hiệu sẽ thấy: một lượt `--backend litellm` ném ở **tầng
-   litellm** chứ không phải ở vòng lặp
+1. **`backends/litellm.py` chưa chạy thật lần nào, kể cả `litellm_coord`.** Mọi phép kiểm bơm một
+   `completion` giả, nên đường tích hợp thật là chỗ chưa ai đi. Dấu hiệu sẽ thấy: một lượt
+   `--backend litellm` hoặc `--backend litellm_coord` ném ở **tầng litellm** chứ không phải ở vòng
+   lặp. `litellm_coord` cộng thêm một chỗ chưa thử bằng model thật: agent gốc có gõ đúng tên
+   chuyên gia vào `enum` của tool `giao_viec` hay không, và sub-loop chuyên gia có đọc đúng context
+   hẹp của nó hay không
 2. **Không có cơ chế cắt khi agent đứng yên**, chỉ có thiết bị **đo** nó,
    `Usage.khoang_lang_lon_nhat`
 3. **Không giới hạn tổng số agent**, chỉ giới hạn song song và độ sâu

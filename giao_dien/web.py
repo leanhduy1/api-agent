@@ -27,6 +27,7 @@ Ba điểm 3 tới 5 là chỗ siết hơn Strix, mục 79 `docs/DIVERGENCE.md`.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -206,6 +207,17 @@ def tom_tat_ket_qua(bc: Any, id_run: str) -> dict[str, Any]:
     }
 
 
+def _servers_rong(servers: Any) -> bool:
+    """`servers` không khai domain nào dùng được: thiếu hẳn, rỗng, hoặc mọi `url` đều rỗng/trắng.
+
+    VAmPI tự phục vụ `openapi.json` với `servers: [{"url": ""}]` — có mặt, đúng kiểu `list[dict]`,
+    nhưng `url` trắng. Chỉ kiểm `not servers` sẽ bỏ sót đúng ca này. Xem `_tai_spec_tu_url`.
+    """
+    if not isinstance(servers, list) or not servers:
+        return True
+    return all(not isinstance(s, dict) or not str(s.get("url") or "").strip() for s in servers)
+
+
 # ------------------------------------------------------------------------------- ứng dụng
 
 
@@ -234,14 +246,90 @@ class UngDung:
     # ----------------------------------------------------------------- đường dẫn và tên
 
     def _duong_spec(self, raw: str) -> Path:
-        if not raw.strip():
+        raw = raw.strip()
+        if not raw:
             raise LoiApi(HTTPStatus.BAD_REQUEST, "chưa nhập đường dẫn đặc tả")
-        p = Path(raw.strip()).expanduser()
+        # Thêm 30/11/2026: một URL thì tải về trước, xem `_tai_spec_tu_url`. Đa số mục tiêu khai
+        # `base_url` kèm đúng đường phục vụ đặc tả của nó (VAmPI là một ví dụ,
+        # `http://localhost:5000/openapi.json` trả 200 thật), và trước dòng này ô nhập chỉ nhận
+        # đường dẫn file nên gõ thẳng URL đó luôn báo "không thấy file", dù mục tiêu có phục vụ
+        # thật.
+        if raw.startswith(("http://", "https://")):
+            return self._tai_spec_tu_url(raw)
+        p = Path(raw).expanduser()
         if not p.is_absolute():
             p = self.goc / p
         if not p.is_file():
-            raise LoiApi(HTTPStatus.BAD_REQUEST, f"không thấy file {raw.strip()}")
+            raise LoiApi(HTTPStatus.BAD_REQUEST, f"không thấy file {raw}")
         return p
+
+    def _tai_spec_tu_url(self, url: str) -> Path:
+        """Tải đặc tả qua HTTP(S), lưu vào một file cục bộ, trả đường dẫn file đó.
+
+        **Lưu ra đĩa rồi trả `Path`, không trả nội dung thẳng.** Mọi chỗ dùng `spec` sau điểm
+        này — hồ sơ ghi ra YAML (`giao_dien/khoi_tao.dung_ho_so`), báo cáo
+        (`giao_dien/bao_cao.py`), một lần `python -m agent run` thật — đều cầm một **đường dẫn
+        file**, không phải một URL. `tools/spec.Spec.from_file` cố ý chỉ đọc file: đó là lõi đo
+        đạc, phải đọc được không cần mạng. Tải một lần ở đây là chỗ duy nhất cần biết tới URL, mọi
+        chỗ còn lại không đổi.
+
+        **Tên file theo hash của URL, không theo tên hồ sơ.** Lúc gọi hàm này (ô xem trước lúc
+        nhập, trước khi đặt tên hồ sơ) thường **chưa** có tên hồ sơ. Theo hash thì gọi lại cùng
+        URL (người dùng gõ xong rồi sửa chỗ khác trong form) ghi đè đúng file cũ, không rải thêm
+        file mới ra `profiles/` mỗi lần xem trước.
+
+        **Không giới hạn host, cố ý.** Công cụ này tồn tại để gửi request thật tới mục tiêu người
+        dùng khai, và bước sau (`api_ho_so_ghi`) còn gửi hẳn request tấn công tới chính host đó.
+        Chặn SSRF ở đây mà không chặn ở bước sau là một ổ khoá không khoá cửa nào.
+
+        **`servers` rỗng thì điền từ chính domain đã tải, không hơn.** Thêm 30/11/2026, sau khi
+        VAmPI đo được tự phục vụ `openapi.json` với `servers: [{"url": ""}]` — đặc tả không khai
+        gì, nên `check_base_url_in_scope` rút allowlist ra **tập rỗng** và chặn mọi `base_url`,
+        kể cả đúng. Domain bạn vừa tải đặc tả **từ đó** là thứ gần sự thật nhất mà không ai phải
+        gõ tay. Chỉ điền khi **không có** entry `servers` nào mang `url` khác rỗng — một đặc tả
+        đã khai rõ (dù khác domain bạn đang tải) thì giữ nguyên, vì đó có thể là một lệch thật mà
+        allowlist phải bắt được, không phải chỗ cần tự đoán hộ. Xem `_servers_rong`.
+        """
+        import httpx
+        import yaml
+
+        thu_muc = self.thu_muc_ho_so / "dac_ta_tu_url"
+        thu_muc.mkdir(parents=True, exist_ok=True)
+        ten = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+        duoi = ".yaml" if url.split("?", 1)[0].lower().endswith((".yaml", ".yml")) else ".json"
+        dich = thu_muc / f"{ten}{duoi}"
+        try:
+            r = httpx.get(url, timeout=10.0, follow_redirects=True)
+        except httpx.HTTPError as e:
+            raise LoiApi(HTTPStatus.BAD_REQUEST, f"không tải được {url}: {e}") from e
+        if r.status_code != HTTPStatus.OK:
+            raise LoiApi(HTTPStatus.BAD_REQUEST, f"{url} trả mã {r.status_code}, cần 200")
+        if len(r.content) > THAN_TOI_DA:
+            raise LoiApi(
+                HTTPStatus.BAD_REQUEST,
+                f"đặc tả tải từ {url} nặng hơn {THAN_TOI_DA} byte, không nhận",
+            )
+        than = r.content
+        try:
+            doc = json.loads(than)
+            la_json = True
+        except json.JSONDecodeError:
+            try:
+                doc = yaml.safe_load(than)
+                la_json = False
+            except yaml.YAMLError:
+                doc = None
+                la_json = False
+        if isinstance(doc, dict) and _servers_rong(doc.get("servers")):
+            goc = urlsplit(url)
+            doc["servers"] = [{"url": f"{goc.scheme}://{goc.netloc}"}]
+            than = (
+                json.dumps(doc, ensure_ascii=False, indent=2).encode("utf-8")
+                if la_json
+                else yaml.safe_dump(doc, allow_unicode=True).encode("utf-8")
+            )
+        dich.write_bytes(than)
+        return dich
 
     def _hien_spec(self, p: Path) -> str:
         """Ghi vào hồ sơ đường tương đối nếu được, vì đường tuyệt đối mang tên tài khoản máy."""

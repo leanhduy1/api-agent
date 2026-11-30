@@ -462,7 +462,13 @@ def run(
             spec,
             con_ngan_sach=lambda: not tracker.exhausted(),
             chuyen_gia_can=(
-                tuple(expert_names(prompt_cfg)) if "coordination" in prompt_cfg.blocks else ()
+                tuple(expert_names(prompt_cfg))
+                # `startswith` chứ so đúng chữ: `coordination_litellm` (khối điều phối cho
+                # backend `litellm_coord`, thêm 30/11/2026) cũng phải bung đủ chuyên gia, cùng
+                # luật với `coordination` của `agent_sdk`. So đúng chữ bỏ sót biến thể đó, và cửa
+                # chốt sẽ không bao giờ chặn một run `litellm_coord` thiếu chuyên gia.
+                if any(b.startswith("coordination") for b in prompt_cfg.blocks)
+                else ()
             ),
             chuyen_gia_da_bung=lambda: set(chuyen_gia_da_bung),
             oracle_bat=prompt_cfg.cua_chot_oracle,
@@ -1182,12 +1188,17 @@ class RunDangChay:
 def _prompt_chuyen_gia(cfg: PromptConfig, frameworks: Sequence[str]) -> dict[str, str]:
     """Prompt của từng subagent chuyên gia, hoặc rỗng nếu cấu hình không giao việc.
 
-    Rỗng khi cấu hình **không có khối `coordination`**, và nhánh rỗng quan trọng ngang nhánh
+    Rỗng khi cấu hình **không có khối `coordination`** (hay biến thể của nó, ví dụ
+    `coordination_litellm` cho backend `litellm_coord`), và nhánh rỗng quan trọng ngang nhánh
     đầy: khai `AgentDefinition` cho một cấu hình không có khối đó thì agent gốc có tool `Agent`
     mà không có hướng dẫn dùng, nên nó gọi bừa hoặc không gọi, và cả hai là nhiễu thêm vào một
     nhánh ablation.
+
+    So bằng `startswith` chứ so đúng chữ `"coordination"`, cùng lý do với `chuyen_gia_can` ở trên:
+    `backends.litellm.LitellmCoordBackend` cũng cần bảng `expert_prompts` này, và cấu hình của nó
+    khai khối `coordination_litellm` chứ không phải `coordination`.
     """
-    if "coordination" not in cfg.blocks:
+    if not any(b.startswith("coordination") for b in cfg.blocks):
         return {}
     return {ten: assemble(load_expert(ten, cfg), frameworks) for ten in expert_names(cfg)}
 
@@ -1237,4 +1248,12 @@ def _make_backend(
         from backends.litellm import LitellmBackend
 
         return LitellmBackend(model=meta.model)
+    if name == "litellm_coord":
+        # litellm điều phối động: agent gốc tự giao việc cho chuyên gia qua tool `giao_viec`. Bản
+        # litellm trung thực nhất với `agent_sdk`, xem docstring `backends/litellm.py`.
+        # `expert_prompts` rỗng (cấu hình không có khối điều phối) thì backend lui về một agent,
+        # cùng ý `_prompt_chuyen_gia` ở trên.
+        from backends.litellm import LitellmCoordBackend
+
+        return LitellmCoordBackend(model=meta.model, expert_prompts=expert_prompts or {})
     raise ValueError(f"backend {name!r} chưa có")

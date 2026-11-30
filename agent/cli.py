@@ -48,7 +48,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--backend",
         default="scripted",
-        choices=["scripted", "agent_sdk", "litellm"],
+        # `litellm_coord` thêm 30/11/2026: litellm điều phối động qua tool `giao_viec`, hai tầng
+        # agent-gốc/chuyên-gia như `agent_sdk`. Xem docstring `backends/litellm.py`.
+        choices=["scripted", "agent_sdk", "litellm", "litellm_coord"],
         help="Mặc định là scripted vì nó không tốn hạn mức",
     )
     run.add_argument(

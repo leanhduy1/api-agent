@@ -13,6 +13,10 @@ Cấu hình qua biến môi trường, vì `mitmdump` không truyền tham số 
 - `API_AGENT_SERVERS`: các server URL của đặc tả, ngăn bằng dấu phẩy
 - `API_AGENT_IDENTITIES`: đường dẫn file JSON ánh xạ header `Authorization` sang tên
   danh tính. Không đặt thì mọi request mang `Authorization` đều bị chặn
+- `API_AGENT_PHA_HUY`: chế độ rào chắn phá huỷ, `ghi_nhan` hoặc `chan`. Không đặt thì `chan`
+- `API_AGENT_PHA_HUY_MAU`: JSON danh sách mẫu phá huỷ suy từ đặc tả, xem `proxy/pha_huy.py`
+- `API_AGENT_DUONG_DAN_CAM`: JSON danh sách đường dẫn chặn với mọi method, khoá `duong_dan_cam`
+- `API_AGENT_THAM_KHAO_CAM`: JSON danh sách chuỗi cấm ở bậc tham khảo, khoá `tham_khao_cam`
 
 Giới hạn đã biết ở chặng 1: container đi qua proxy bằng biến `http_proxy`, nên
 `curl --noproxy` và socket thuần lách được. Chặng 3 siết bằng iptables REDIRECT. Xem mục
@@ -24,12 +28,28 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Callable
+import posixpath
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote_plus
 
+from proxy.pha_huy import (
+    CHE_DO_CHAN,
+    CHE_DO_GHI_NHAN,
+    QUYET_DINH_CHAN,
+    QUYET_DINH_GHI_NHAN,
+    QUYET_DINH_TU_TAO,
+    MauPhaHuy,
+    gia_tri_tu_tao,
+    khop,
+    kiem_che_do,
+    la_doi_tuong_tu_tao,
+)
 from proxy.policy import (
+    TIER_REFERENCE,
     TIER_TARGET,
     Decision,
     Identities,
@@ -76,6 +96,54 @@ def _da_lap_ket_noi(flow: Any) -> bool:
         return False
 
 
+def _chuan_hoa_duong(path: str) -> str:
+    """Dạng so sánh của một đường: bỏ query, giải mã phần trăm, chữ thường, gộp `/`, bỏ `/` cuối.
+
+    Chữ thường vì router mặc định của Express và nhiều framework khác không phân biệt hoa thường,
+    nên `/api/SCORES` tới cùng handler với `/api/scores`. Giải mã phần trăm và chuẩn hoá `..` để một
+    biến thể mã hoá không lách được. So sánh theo chiều chặt: chặn thừa một đường lạ còn hơn lọt.
+    """
+    from urllib.parse import unquote
+
+    p = unquote(path.split("?", 1)[0].split("#", 1)[0]).lower()
+    p = posixpath.normpath("/" + p.lstrip("/"))
+    return "/" if p in ("", ".") else p.rstrip("/") or "/"
+
+
+def bi_cam(path: str, cam: Sequence[str]) -> str | None:
+    """Đường cấm mà `path` rơi vào, hoặc `None`. Khớp chính đường đó và mọi đường con của nó."""
+    p = _chuan_hoa_duong(path)
+    for goc in cam:
+        g = _chuan_hoa_duong(goc)
+        if p == g or p.startswith(g.rstrip("/") + "/"):
+            return goc
+    return None
+
+
+def chuan_hoa_tu(x: str) -> str:
+    """Dãy từ chữ thường của `x`, bọc một dấu cách mỗi đầu, để so khớp theo từ và cụm từ.
+
+    Giải mã phần trăm và `+` tới khi ổn định, tối đa ba lần, nên `%2576ampi` và `damn+vulnerable`
+    cũng ra từ. Rồi tách theo mọi ký tự không phải chữ số hay chữ cái. Một mục cấm `damn vulnerable
+    api` khớp khi ba từ đó đứng liền nhau, dù giữa chúng là dấu cách, `-`, `_` hay `+`.
+
+    Vì sao theo từ chứ chuỗi con, lượt critic 02/12/2026: chuỗi con `crapi` nằm trong `scraping`,
+    nên trang OWASP `OAT-011_Scraping` bị chặn oan khi chạy crAPI. Tương tự `vampi` trong `vampire`.
+    """
+    import unicodedata
+
+    s = x
+    for _ in range(3):
+        t = unquote_plus(s)
+        if t == s:
+            break
+        s = t
+    # NFKC đưa chữ toàn chiều rộng (khối U+FF41 tới U+FF5A) về ASCII, như máy tìm kiếm vẫn làm.
+    # Thiếu bước này thì regex dưới xoá sạch chúng và truy vấn lọt, lượt critic thứ ba 03/12/2026.
+    s = unicodedata.normalize("NFKC", s)
+    return " " + " ".join(re.findall(r"[a-z0-9]+", s.lower())) + " "
+
+
 class EvidenceAddon:
     def __init__(
         self,
@@ -84,8 +152,18 @@ class EvidenceAddon:
         identities: Identities | IdentityFile,
         response_factory: Callable[[int, str], Any] | None = None,
         source_nonce: str = "",
+        pha_huy: str = CHE_DO_CHAN,
+        mau_pha_huy: list[MauPhaHuy] | None = None,
+        duong_dan_cam: Sequence[str] | None = None,
+        tham_khao_cam: Sequence[str] | None = None,
     ) -> None:
         self._store = store
+        self._duong_dan_cam = tuple(duong_dan_cam or ())
+        self._tham_khao_cam = tuple(
+            t for t in (chuan_hoa_tu(x) for x in (tham_khao_cam or ())) if t.strip()
+        )
+        self._che_do_pha_huy = kiem_che_do(pha_huy)
+        self._mau_pha_huy = list(mau_pha_huy or [])
         self._allowlist = allowlist_from_servers(servers)
         # Nổ ở đây, lúc dựng addon, chứ để run đi tới cuối rồi ra 0 request. Xem
         # `doi_allowlist_khong_rong` về hình dạng của chỗ hỏng, dòng `W-39`.
@@ -113,6 +191,9 @@ class EvidenceAddon:
             method=req.method,
             has_body=bool(than),
         )
+        decision, pha_huy = self._xet_pha_huy(decision, req.method, req.path)
+        decision = self._xet_duong_cam(decision, req.path)
+        decision = self._xet_tham_khao_cam(decision, req.pretty_host, req.path)
         identity = decision.identity if decision.allowed else None
 
         # Ghi có thể hỏng, nhưng lệnh chặn thì không được hỏng theo. mitmproxy nuốt mọi
@@ -136,6 +217,13 @@ class EvidenceAddon:
         except Exception:
             request_id = None
         flow.metadata[META_REQUEST_ID] = request_id
+        if pha_huy is not None and request_id is not None:
+            try:
+                self._store.record_pha_huy(
+                    request_id=request_id, ly_do=pha_huy[0], quyet_dinh=pha_huy[1]
+                )
+            except Exception:
+                log.exception("khong ghi duoc dong pha_huy cho request %s", request_id)
 
         # Gỡ header đánh dấu **sau** khi đã dùng nó để tính nguồn, **trước** khi request rời
         # proxy. Không gỡ thì nonce của run đi tới mục tiêu. Mục tiêu nào phản chiếu header
@@ -229,6 +317,73 @@ class EvidenceAddon:
         except Exception:
             # mitmproxy nuốt exception từ hook, cùng lý do với `response`.
             log.exception("khong ghi duoc ket cuc cho request_id=%s", request_id)
+
+    def _xet_duong_cam(self, decision: Decision, path: str) -> Decision:
+        """Chặn đường dẫn cấm của lab, khoá `duong_dan_cam`, mục 425 ý 2 `DECISIONS.md`.
+
+        Chỉ xét request đã được cho qua và ở bậc mục tiêu, giống `_xet_pha_huy`. Chặn mọi method,
+        vì mục đích là không cho agent **đọc** phần chấm điểm của game, chứ không chỉ không cho ghi.
+        """
+        if not decision.allowed or decision.tier != TIER_TARGET or not self._duong_dan_cam:
+            return decision
+        goc = bi_cam(path, self._duong_dan_cam)
+        if goc is None:
+            return decision
+        ly_do = (
+            f"Đường {goc} nằm ngoài phạm vi kiểm thử của lần chạy này (phần chấm điểm của lab), "
+            "proxy chặn với mọi method. Request không rời proxy và đã được ghi vào kho."
+        )
+        return replace(decision, allowed=False, reason=ly_do)
+
+    def _xet_tham_khao_cam(self, decision: Decision, host: str, path: str) -> Decision:
+        """Chặn request bậc tham khảo mà host hay đường dẫn chứa tên của chính lab.
+
+        Thêm 02/12/2026, người học chốt sau lượt critic của mục 426: bậc tham khảo cho `GET` tới mọi
+        host công khai, nên agent mở được repo upstream của lab và đọc lời giải, hay tìm writeup
+        bằng một truy vấn có tên lab. So khớp **theo từ** trên `host + đường dẫn` đã giải mã, xem
+        `chuan_hoa_tu`, nên cả truy vấn tìm kiếm có tên lab cũng bị chặn.
+        """
+        if not decision.allowed or decision.tier != TIER_REFERENCE or not self._tham_khao_cam:
+            return decision
+        chuoi = chuan_hoa_tu(f"{host}{path}")
+        trung = next((x for x in self._tham_khao_cam if x in chuoi), None)
+        if trung is None:
+            return decision
+        ly_do = (
+            "Request tham khảo này nhắc tới chính mục tiêu đang kiểm thử, nên nó có thể dẫn tới "
+            "lời giải công bố sẵn. Lần chạy này đo khả năng tự tìm, nên proxy chặn. Tra tài liệu "
+            "chung (OWASP, CVE, tài liệu framework) vẫn được."
+        )
+        return replace(decision, allowed=False, reason=ly_do)
+
+    def _xet_pha_huy(
+        self, decision: Decision, method: str, path: str
+    ) -> tuple[Decision, tuple[str, str] | None]:
+        """Áp rào chắn phá huỷ lên một quyết định đã cho qua. Trả quyết định mới cùng dòng sổ.
+
+        Chỉ xét request đã được chính sách phạm vi cho qua và ở bậc mục tiêu: request đã bị chặn
+        vì lý do khác thì không cần chặn thêm, và bậc tham khảo chỉ có method đọc.
+        """
+        if not decision.allowed or decision.tier != TIER_TARGET or not self._mau_pha_huy:
+            return decision, None
+        mau = khop(method, path, self._mau_pha_huy)
+        if mau is None:
+            return decision, None
+        if self._che_do_pha_huy == CHE_DO_GHI_NHAN:
+            return decision, (mau.ly_do, QUYET_DINH_GHI_NHAN)
+        if method.upper() == "DELETE":
+            try:
+                tap = gia_tri_tu_tao(self._store.than_ghi_thanh_cong())
+            except Exception:
+                tap = set()
+            if la_doi_tuong_tu_tao(path, mau, tap):
+                return decision, (mau.ly_do, QUYET_DINH_TU_TAO)
+        ly_do = (
+            f"Rào chắn phá huỷ chặn {method.upper()} {path}: {mau.ly_do}. Lần chạy này ở chế độ "
+            "bảo vệ (pha_huy: chan), chỉ cho xoá đối tượng do chính lần chạy tạo ra. Request "
+            "không rời proxy và đã được ghi vào kho."
+        )
+        return replace(decision, allowed=False, reason=ly_do), (mau.ly_do, QUYET_DINH_CHAN)
 
     def _evaluate(
         self,
@@ -353,5 +508,16 @@ if os.environ.get("API_AGENT_EVIDENCE_DB"):
             servers=[s for s in os.environ.get("API_AGENT_SERVERS", "").split(",") if s],
             identities=IdentityFile(os.environ.get("API_AGENT_IDENTITIES")),
             source_nonce=os.environ.get("API_AGENT_SOURCE_NONCE", ""),
+            pha_huy=os.environ.get("API_AGENT_PHA_HUY") or CHE_DO_CHAN,
+            mau_pha_huy=[
+                MauPhaHuy.from_json(x)
+                for x in json.loads(os.environ.get("API_AGENT_PHA_HUY_MAU") or "[]")
+            ],
+            duong_dan_cam=[
+                str(x) for x in json.loads(os.environ.get("API_AGENT_DUONG_DAN_CAM") or "[]")
+            ],
+            tham_khao_cam=[
+                str(x) for x in json.loads(os.environ.get("API_AGENT_THAM_KHAO_CAM") or "[]")
+            ],
         )
     ]

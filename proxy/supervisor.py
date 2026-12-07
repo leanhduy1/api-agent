@@ -62,6 +62,14 @@ class ProxySettings:
     servers: tuple[str, ...]
     identities_path: Path
     source_nonce: str
+    # Rào chắn phá huỷ, `proxy/pha_huy.py`. Mặc định `chan`, tức an toàn khi ai đó dựng proxy mà
+    # quên khai. Lab của nhóm khai `ghi_nhan` trong `configs/<app>.yaml`, mục 407 `DECISIONS.md`.
+    pha_huy: str = "chan"
+    mau_pha_huy: tuple[tuple[str, str, str], ...] = ()
+    # Đường dẫn chặn với mọi method, khoá `duong_dan_cam` của `configs/<app>.yaml`, mục 425.
+    duong_dan_cam: tuple[str, ...] = ()
+    # Chuỗi cấm ở bậc tham khảo, khoá `tham_khao_cam` của `configs/<app>.yaml`, mục 426.
+    tham_khao_cam: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Nổ ngay ở **phía harness** nếu allowlist rút từ `servers` rỗng. Dòng `W-39`.
@@ -112,7 +120,7 @@ def build_env(
     """Biến môi trường cho tiến trình mitmdump.
 
     `mitmdump` không nhận tham số truyền vào script addon, nên đây là đường duy nhất cấu
-    hình addon. Bốn biến `API_AGENT_*` là đúng bốn biến mà docstring của `proxy/addon.py`
+    hình addon. Sáu biến `API_AGENT_*` là đúng sáu biến mà docstring của `proxy/addon.py`
     liệt kê.
 
     Thừa kế `base` thay vì dựng môi trường rỗng, vì mitmdump cần `PATH` và `HOME`. Môi
@@ -128,6 +136,10 @@ def build_env(
     env["API_AGENT_SERVERS"] = ",".join(settings.servers)
     env["API_AGENT_IDENTITIES"] = str(settings.identities_path)
     env["API_AGENT_SOURCE_NONCE"] = settings.source_nonce
+    env["API_AGENT_PHA_HUY"] = settings.pha_huy
+    env["API_AGENT_PHA_HUY_MAU"] = json.dumps([list(m) for m in settings.mau_pha_huy])
+    env["API_AGENT_DUONG_DAN_CAM"] = json.dumps(list(settings.duong_dan_cam))
+    env["API_AGENT_THAM_KHAO_CAM"] = json.dumps(list(settings.tham_khao_cam))
     return env
 
 

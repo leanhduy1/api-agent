@@ -1,6 +1,7 @@
 # Thêm một mục tiêu mới
 
-Tool chạy sẵn trên ba lab: VAmPI, crAPI, expensr. Tài liệu này nói cách thêm cái thứ tư.
+Tool chạy sẵn trên năm lab: VAmPI, crAPI, expensr, Damn Vulnerable RESTaurant, DVAPI. Tài liệu này nói
+cách thêm một lab mới.
 
 **Ràng buộc không nới:** mục tiêu phải là lab **bạn tự vận hành**. Allowlist của proxy rút từ mảng
 `servers` của chính đặc tả, nên trỏ nó vào một hệ thống của bên thứ ba là vừa sai luật vừa làm mọi

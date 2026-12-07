@@ -34,6 +34,7 @@ from pathlib import Path
 
 from giao_dien import ho_so as hs
 from giao_dien import man_hinh as mh
+from giao_dien.bao_cao import CAU_HINH_MAC_DINH
 
 GOC = Path(__file__).resolve().parents[1]
 TEN_LENH = "api-agent"
@@ -83,7 +84,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--prompt-config",
         dest="prompt_config",
         metavar="NAME",
-        help="Cấu hình prompt, mặc định full",
+        help=f"Cấu hình prompt, mặc định {CAU_HINH_MAC_DINH}",
     )
     q.add_argument(
         "--out",
@@ -242,8 +243,9 @@ def lenh_agent_run(
     ]
     if script:
         lenh += ["--script", script]
-    if prompt_config:
-        lenh += ["--prompt-config", prompt_config]
+    # Không chọn thì dùng cấu hình mặc định của công cụ, chứ mặc định của `agent run` là nhánh mốc
+    # `full` của phép đo. Mục 405 `DECISIONS.md`.
+    lenh += ["--prompt-config", prompt_config or CAU_HINH_MAC_DINH]
     if giu_kin:
         lenh.append("--tieu-tap-giu-kin")
     return lenh
@@ -305,7 +307,7 @@ def lenh_quet(args: argparse.Namespace) -> int:
         else {}
     )
     model = str(ho_so.get("model") or "claude-opus-5")
-    cau_hinh = args.prompt_config or str(ho_so.get("prompt_config") or "full")
+    cau_hinh = args.prompt_config or str(ho_so.get("prompt_config") or CAU_HINH_MAC_DINH)
 
     print()
     print(but.mau("Kế hoạch", mh.DAM))
@@ -361,7 +363,9 @@ def lenh_quet(args: argparse.Namespace) -> int:
             backend=args.backend,
             out=out,
             script=str(Path(args.script).resolve()) if args.script else None,
-            prompt_config=args.prompt_config,
+            # `cau_hinh` chứ `args.prompt_config`: bản trước bỏ qua `prompt_config` của hồ sơ dù
+            # dòng "Kế hoạch" in nó ra: màn hình nói một cấu hình mà lệnh chạy một cấu hình khác.
+            prompt_config=cau_hinh,
             giu_kin=giu_kin,
         )
         kq_chay = chay_va_theo_doi(lenh, tt, cwd=GOC, spec=spec)

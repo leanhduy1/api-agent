@@ -690,7 +690,18 @@ def _co_tool(ten_cau_hinh: str) -> bool:
 # `full` bằng `thay_skill` chứ bằng một khối, nên nó không bao giờ vào nhánh `len(them) == 1` ở
 # dưới. `full_v16` là cấu hình đầu tiên cộng **đúng một** khối mang tiền tố mới, và phép kiểm nổ
 # ngay. Đây là lý do phép kiểm ấy tồn tại, và nó vừa trả công lần đầu.
-_TIEN_TO_NHANH_CAI_THIEN = ("v2/", "v3/", "v4/", "v5/", "v8/", "v9/", "v12/", "v13/")
+_TIEN_TO_NHANH_CAI_THIEN = (
+    "v2/",
+    "v3/",
+    "v4/",
+    "v5/",
+    "v8/",
+    "v9/",
+    "v12/",
+    "v13/",
+    "v20/",
+    "v21/",
+)
 
 
 def bac_ablation(ten_cau_hinh: str) -> str:
@@ -1591,6 +1602,7 @@ def cham_tu_thu_muc(o: OMaTran, thu_muc: Path, *, goc: Path) -> MotLan:
     _ghi_mo_rong_cung_ho(thu_muc, o, spec_path=_dac_ta(o.app, goc), gt_path=gt_path)
     _ghi_skill_toi_chuyen_gia(thu_muc)
     _ghi_oracle_chenh_lech(thu_muc)
+    _ghi_xac_nhan_va_bang_phu(thu_muc, o, goc=goc)
     return mot_lan_tu_run_json(
         run,
         cham,
@@ -1772,6 +1784,32 @@ def _ghi_oracle_chenh_lech(thu_muc: Path) -> None:
         )
     except Exception as exc:
         print(f"  (khong ghi duoc oracle_chenh_lech.json: {type(exc).__name__}: {exc})")
+
+
+def _ghi_xac_nhan_va_bang_phu(thu_muc: Path, o: OMaTran, *, goc: Path) -> None:
+    """Ghi `xac_nhan.json` và `bang_phu.json` vào thư mục run. Offline, 0 hạn mức.
+
+    Mục 420 và 421 `DECISIONS.md`: mức xác nhận của từng finding, và các cột báo cạnh thước chính
+    (dòng chỉ khớp nhờ đề xuất, đúng operation sai lớp, đổi lớp sau từ chối). Cùng lý do với các
+    hiện vật trên: một phép đo chỉ có hiệu lực khi nó nằm sẵn trong thư mục run. Không ném.
+    """
+    try:
+        from dataclasses import asdict as _asdict
+
+        from eval.bang_phu import tinh as _tinh_bang_phu
+        from eval.xac_nhan import xac_nhan_run as _xac_nhan_run
+
+        (thu_muc / "xac_nhan.json").write_text(
+            json.dumps(_xac_nhan_run(thu_muc, goc), ensure_ascii=False, indent=1) + "\n",
+            encoding="utf-8",
+        )
+        (thu_muc / "bang_phu.json").write_text(
+            json.dumps(_asdict(_tinh_bang_phu(thu_muc, goc, o.ban)), ensure_ascii=False, indent=1)
+            + "\n",
+            encoding="utf-8",
+        )
+    except Exception as exc:
+        print(f"  (khong ghi duoc xac_nhan.json, bang_phu.json: {type(exc).__name__}: {exc})")
 
 
 def _ghi_mo_rong_cung_ho(thu_muc: Path, o: OMaTran, *, spec_path: Path, gt_path: Path) -> None:
@@ -2000,13 +2038,13 @@ def _main(argv: list[str]) -> int:
     giu_kin = sorted(set(a.app) & APP_GIU_KIN) if a.backend == "agent_sdk" else []
     if giu_kin and not a.tieu_tap_giu_kin:
         print(
-            "DUNG: " + ", ".join(giu_kin) + " thuoc TAP GIU KIN cua docs/PLAN_CAI_THIEN.md:54.\n"
-            "Luat: 'KHONG duoc chay, khong duoc nhin' cho toi cong E4, va moi lan nhin la mot lan "
-            "TIEU no.\n"
-            "Chay som roi sua tiep la bien no thanh tap phat trien thu hai, va luc do khong con "
+            "DUNG: " + ", ".join(giu_kin) + " thuoc TAP GIU KIN, muc 425 DECISIONS.md va "
+            "docs/PLAN_CAI_THIEN.md:54.\n"
+            "Luat: chi chay khi cau hinh da chot van tay o muc 425, va khong sua tool vi mot quan "
+            "sat tren app nay.\n"
+            "Chay som roi sua tiep la bien no thanh tap phat trien thu nam, va luc do khong con "
             "tap nao tra loi duoc cau 'co tong quat hoa khong'.\n"
-            "Neu day dung la cong E4: go --tieu-tap-giu-kin, va ghi mot muc DECISIONS.md TRUOC khi "
-            "chay.",
+            "Neu cau hinh da chot va nguoi hoc da dong y: go --tieu-tap-giu-kin.",
             file=__import__("sys").stderr,
         )
         return 2

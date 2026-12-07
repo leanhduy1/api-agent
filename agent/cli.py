@@ -209,10 +209,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.backend == "agent_sdk" and config.app in APP_GIU_KIN and not args.tieu_tap_giu_kin:
         raise SystemExit(
             f"DUNG: {config.app} thuoc TAP GIU KIN cua docs/PLAN_CAI_THIEN.md:54.\n"
-            "Luat: 'KHONG duoc chay, khong duoc nhin' cho toi cong E4, va moi lan nhin la mot lan "
-            "TIEU no.\n"
-            "Neu day dung la cong E4: go --tieu-tap-giu-kin, va ghi mot muc DECISIONS.md TRUOC khi "
-            "chay."
+            "Luat: chi chay mot dot, sau khi ban tool cuoi da bang van tay (muc 427 DECISIONS.md), "
+            "va moi lan nhin la mot lan TIEU no.\n"
+            "Neu day dung la dot do: go --tieu-tap-giu-kin, va ghi van tay vao DECISIONS.md TRUOC "
+            "khi chay."
         )
 
     if args.prompt_config is not None:

@@ -259,6 +259,8 @@ class RunMeta:
     # một artifact của run**, nên nó phải nằm trong sổ: một thư mục run còn token mà `run.json`
     # không nói thì không ai biết để khử trước khi đưa vào phụ lục.
     giu_token: bool = False
+    # Chế độ rào chắn phá huỷ của run, `proxy/pha_huy.py`. Mục 407 `DECISIONS.md`.
+    pha_huy: str = "chan"
     # Số chuyên gia mà cấu hình này nạp. `0` khi cấu hình không mang khối `coordination`.
     so_chuyen_gia: int = 0
     validator_judge: bool = False
@@ -281,6 +283,12 @@ class RunMeta:
     reserve: float = 0.0
     van_tay_chuyen_gia: str = field(default_factory=van_tay_chuyen_gia)
     started_at: float = field(default_factory=time.time)
+    # Cờ harness của cấu hình prompt (cửa gác, cửa chốt, luật B, hệ số ngân sách) cộng hai danh sách
+    # chặn của proxy. Thêm 02/12/2026 sau lượt critic mục 427: meta của `ai_tran_cuoi` và
+    # `minimal_cuoi` trước đó chỉ khác nhau ở `config_name`, nên đọc `run.json` không biết ô nào
+    # chạy với cửa gác tắt. Không vào `eval/ma_tran.BAT_BIEN_GIUA_O`, vì hai ô so sánh **cố ý** khác
+    # nhau ở đây.
+    harness: dict[str, Any] = field(default_factory=dict)
 
     @property
     def max_turns_tong_hieu_dung(self) -> int:
@@ -678,6 +686,32 @@ class RunRecord:
                 "so_finding_da_cham": len(pq),
                 "phan_quyet": pq,
             },
+        )
+
+    def luu_tac_dung_phu(self, evidence: EvidenceStore) -> None:
+        """Ghi `tac_dung_phu.json`: mọi request có thể đã đổi dữ liệu của mục tiêu, kèm bằng chứng.
+
+        Người học chốt 29/11/2026, mục 407 `DECISIONS.md`: không tự dọn tác dụng phụ, chỉ ghi
+        nhận thành một danh sách có bằng chứng tương ứng. Mỗi dòng mang `request_id` của kho, nên
+        người vận hành tra được nguyên văn request và response bằng `evidence_response` hoặc báo
+        cáo HTML. Cột `pha_huy` khác `None` khi request rơi vào rào chắn phá huỷ.
+        """
+        rows = evidence.tac_dung_phu()
+        ra = {
+            "ghi_chu": (
+                "Danh sach request co the da doi du lieu cua muc tieu. Cong cu khong tu don. "
+                "Tra nguyen van bang request_id trong evidence.sqlite."
+            ),
+            "so_dong": len(rows),
+            "pha_huy_bi_chan": [
+                {"request_id": r, "ly_do": ld}
+                for r, ld, qd in evidence.pha_huy_rows()
+                if qd == "chan"
+            ],
+            "dong": rows,
+        }
+        (self.dir / "tac_dung_phu.json").write_text(
+            json.dumps(ra, ensure_ascii=False, indent=2), encoding="utf-8"
         )
 
     def luu_do_phu(self, spec: Any, evidence: EvidenceStore) -> None:

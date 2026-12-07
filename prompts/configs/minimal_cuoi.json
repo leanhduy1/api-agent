@@ -1,0 +1,13 @@
+{
+  "name": "minimal_cuoi",
+  "description": "4 khối, không nạp skill nào.",
+  "blocks": [
+    "role",
+    "scope",
+    "coordination",
+    "reporting"
+  ],
+  "skills": [],
+  "frameworks": false,
+  "harness_tu": "full_v23"
+}

@@ -71,6 +71,7 @@ thí nghiệm có đối chứng, và chỉ thí nghiệm mới có mẫu số.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -78,16 +79,20 @@ from pathlib import Path
 from typing import Any
 
 from eval.be_mat import (
+    LOP_CO_BE_MAT,
+    TIEN_TO,
     doc_be_mat_dap_an,
     doc_be_mat_that,
     khoa_be_mat_cua_dong,
     khoa_be_mat_cua_finding,
+    khop_khuon,
     mau_theo_lop,
 )
 from eval.khoa_duoc import khoa_bieu_dien_duoc
 from tools.finding import CO_SO_DO_DUOC
 from tools.ground_truth import Entry, GroundTruth, load_and_validate
 from tools.prompt import lop_cua_skill
+from tools.spec import Spec
 
 # Đường dẫn đặc tả của từng app, **một nguồn sự thật**. Trước 04/10/2026 file này dò bằng
 # `glob("openapi3.*")` còn `eval/ma_tran.py` giữ một bảng riêng, nên `python -m eval.cham --app
@@ -99,7 +104,11 @@ DANH_SACH_SPEC = {
     "expensr": "targets/expensr/openapi3.json",
     # Tập giữ kín thứ hai, đăng ký 18/10/2026. Đáp án 16 dòng viết từ mã nguồn và tài liệu tác giả,
     # chưa chạy tool lần nào lên nó. Xem `ban_giao/docs/THEM_MUC_TIEU.md` cho bốn chỗ phải đăng ký.
+    # Từ 02/12/2026 nó là tập phát triển, mục 425 `DECISIONS.md`.
     "dvrestaurant": "targets/dvrestaurant/openapi.json",
+    # Tập kín duy nhất từ 02/12/2026, mục 425. Đặc tả là bản upstream đổi tab thành dấu cách, đổi
+    # `servers` sang cổng của lab và bỏ các operation chỉ phục vụ chấm điểm game.
+    "dvapi": "targets/dvapi/openapi.yaml",
 }
 
 KhoaChat = tuple[str, str, str | None]
@@ -437,6 +446,7 @@ def _khoa_cua_finding(
     f: dict[str, Any],
     mau_cua_lop: Mapping[str, tuple[str, ...]] | None = None,
     be_mat_that: Mapping[int, str] | None = None,
+    tieu_de_neo: Mapping[tuple[str, str], tuple[str, ...]] | None = None,
 ) -> KhoaChat:
     """Khoá ba phần của một finding. Phải giống hệt `tools.finding.Finding.join_key`.
 
@@ -447,6 +457,13 @@ def _khoa_cua_finding(
     của nó khớp một khuôn `be_mat_ngoai_dac_ta` của một dòng **cùng lớp** thì khoá của nó là khoá
     bề mặt, vì `operation_key` của nó là một neo đoán. Ngoài ca đó giữ khoá cũ. Xem
     `eval/be_mat.py`.
+
+    **Ngoại lệ thứ hai, từ 02/12/2026, mục 423 `DECISIONS.md`:** cửa nộp nhận đường ngoài đặc tả cho
+    mọi lớp, và finding lớp ngoài `LOP_CO_BE_MAT` chấm theo neo. Neo là đoán, nên một finding về
+    `GET /debug` neo vào một operation ghi hồ sơ khớp được dòng đáp án của operation đó, dù không
+    hề chạm nó. Một lượt critic ngày 02/12/2026 dựng được đúng ca đó. Nên khi truyền `tieu_de_neo`,
+    tức tiêu đề các dòng đáp án theo (lớp, operation), khoá neo chỉ giữ khi một tiêu đề **nhắc
+    đúng đường** finding khai. Không thì khoá thành một khoá không dòng nào có.
     """
     khoa_be_mat = (
         khoa_be_mat_cua_finding(f, mau_cua_lop, be_mat_that)
@@ -456,11 +473,90 @@ def _khoa_cua_finding(
     if khoa_be_mat is not None:
         return khoa_be_mat
     tham_so = f.get("parameter")
-    return (
-        str(f.get("vuln_class", "")),
-        str(f.get("operation_key", "")),
-        None if tham_so in (None, "", "None") else str(tham_so),
+    lop, op = str(f.get("vuln_class", "")), str(f.get("operation_key", ""))
+    khai = f.get("duong_dan_ngoai_dac_ta")
+    if (
+        khai
+        and tieu_de_neo is not None
+        and lop not in LOP_CO_BE_MAT
+        and not any(_tieu_de_nhac_duong(t, str(khai)) for t in tieu_de_neo.get((lop, op), ()))
+    ):
+        return (lop, f"{TIEN_TO}khong-khop:{khai}", None)
+    return (lop, op, None if tham_so in (None, "", "None") else str(tham_so))
+
+
+def boi_canh_khoa(
+    gt: GroundTruth,
+    gt_path: str | Path,
+    spec_path: str | Path,
+    kho_bang_chung: str | Path | None,
+) -> tuple[dict[str, tuple[str, ...]], dict[int, str], dict[tuple[str, str], tuple[str, ...]]]:
+    """Ba đầu vào của `_khoa_cua_finding` cho một run, dùng chung với `eval/do_chuan.py`.
+
+    Tách ra 02/12/2026 sau lượt critic mục 427: `eval/do_chuan.py` so khoá thô, không qua neo hay
+    khoá bề mặt, nên một khoá bộ chấm coi là không khớp lại được tính là đúng đáp án.
+    """
+    # Khuôn bề mặt ngoài đặc tả của đáp án, rỗng khi bảng chưa khai. Xem `eval/be_mat.py`.
+    mau_gt = doc_be_mat_dap_an(gt_path, spec_path)
+    # Lớp mà mỗi dòng nhận, để một finding chỉ xét khuôn của dòng cùng lớp. Và bề mặt **thật** của
+    # từng request, đọc từ kho. Không có kho thì rỗng, tức không cấp khoá bề mặt nào.
+    mau_lop = mau_theo_lop(
+        {e.id: (e.vuln_class, *e.vuln_class_accept) for e in gt.in_scope()}, mau_gt
     )
+    that = doc_be_mat_that(kho_bang_chung) if mau_lop else {}
+    # Tiêu đề dòng đáp án theo (lớp, operation), cả tập accept. Xem ngoại lệ thứ hai của
+    # `_khoa_cua_finding`.
+    neo: dict[tuple[str, str], tuple[str, ...]] = {}
+    for e in gt.in_scope():
+        for lop in (e.vuln_class, *e.vuln_class_accept):
+            for op in (e.operation_key, *e.operation_accept):
+                neo[(lop, op)] = (*neo.get((lop, op), ()), e.title)
+    # Đường của chính operation neo cũng tính là "được nhắc", dưới dạng một tiêu đề phụ. Thêm
+    # sau lượt critic thứ hai ngày 02/12/2026: finding `PUT /api/v1/reports/N` trả lỗi SQL của
+    # expensr khai đường ngoài đặc tả vì đặc tả không có method `PUT` ở đó, neo vào operation
+    # **cùng đường**, và bị đổi sang khoá không khớp chỉ vì tiêu đề dòng `expensr-13` không ghi
+    # đường nào. Method lấy từ đường finding khai, xem `_tieu_de_nhac_duong`, nên điều kiện là
+    # "cùng đường, khác method". Ca mục 423 vẫn bị chặn: `GET /debug` không cùng đường với
+    # operation nó neo.
+    duong_cua_op = {o.key: o.path for o in Spec.from_file(spec_path).operations}
+    for (lop, op), tieu_de in list(neo.items()):
+        if op in duong_cua_op:
+            neo[(lop, op)] = (*tieu_de, f"`{duong_cua_op[op]}`")
+    return mau_lop, that, neo
+
+
+def khoa_cua_dong(e: Entry, be_mat_dong: Mapping[str, tuple[str, ...]] | None) -> list[KhoaChat]:
+    """Mọi khoá ba phần một dòng đáp án nhận: `khoa_chap_nhan` rồi tới khoá bề mặt của nó.
+
+    Tách khỏi phép ghép trong `_cham_muc` ngày 02/12/2026 để `eval/do_chuan.py` dùng **đúng** tập
+    khoá này. Bản trước của `do_chuan` chỉ đọc `khoa_chap_nhan`, nên một dòng khớp qua khoá bề mặt,
+    ví dụ `('INVENTORY', '@GET /debug')` ở RESTaurant, bị tính là sai ở cột precision.
+    """
+    ra: list[KhoaChat] = list(e.khoa_chap_nhan)
+    khuon = (be_mat_dong or {}).get(e.id, ())
+    if khuon:
+        ra += khoa_be_mat_cua_dong((e.vuln_class, *e.vuln_class_accept), khuon)
+    return ra
+
+
+def khoa_chinh_cua_finding(
+    f: dict[str, Any],
+    bc: tuple[dict[str, tuple[str, ...]], dict[int, str], dict[tuple[str, str], tuple[str, ...]]],
+) -> KhoaChinh:
+    """Khoá (lớp, operation) mà bộ chấm dùng cho finding này, sau neo và khoá bề mặt."""
+    k = _khoa_cua_finding(f, *bc)
+    return (k[0], k[1])
+
+
+def _tieu_de_nhac_duong(tieu_de: str, khai: str) -> bool:
+    """Tiêu đề dòng đáp án có nhắc đường dẫn mà finding khai không, so theo khuôn `{biến}`."""
+    phan = khai.strip().split()
+    method = phan[0].upper() if len(phan) == 2 else "GET"
+    for doan in re.findall(r"`([^`]+)`", tieu_de):
+        duong = doan.strip().split()[-1] if doan.strip() else ""
+        if duong.startswith("/") and khop_khuon(khai, f"{method} {duong.split('?')[0]}"):
+            return True
+    return False
 
 
 def _mau_so(gt: GroundTruth, ban: Ban) -> tuple[Entry, ...]:
@@ -536,11 +632,7 @@ def _cham_mot_muc(
     be_mat_dong = be_mat_dong or {}
 
     def _khoa_cua_dong(e: Entry) -> list[KhoaChat]:
-        ra_dong: list[KhoaChat] = list(e.khoa_chap_nhan)
-        khuon = be_mat_dong.get(e.id, ())
-        if khuon:
-            ra_dong += khoa_be_mat_cua_dong((e.vuln_class, *e.vuln_class_accept), khuon)
-        return ra_dong
+        return khoa_cua_dong(e, be_mat_dong)
 
     def _khoa_moi_muc(e: Entry) -> list[Any]:
         if chat:
@@ -773,17 +865,14 @@ def cham_run(
     `kho_bang_chung` là `evidence.sqlite` của run. Chỉ cần cho khoá bề mặt, xem `eval/be_mat.py`.
     """
     gt = load_and_validate(gt_path, spec_path)
-    # Khuôn bề mặt ngoài đặc tả của đáp án, rỗng khi bảng chưa khai. Xem `eval/be_mat.py`.
+    mau_lop, that, neo = boi_canh_khoa(gt, gt_path, spec_path, kho_bang_chung)
+    # Khuôn bề mặt của đáp án theo dòng, cho phần chấm từng dòng ở cuối hàm.
     mau_gt = doc_be_mat_dap_an(gt_path, spec_path)
+    khoa = {_khoa_cua_finding(f, mau_lop, that, neo) for f in findings}
     # Lớp mà mỗi dòng nhận, để một finding chỉ xét khuôn của dòng cùng lớp. Và bề mặt **thật** của
     # từng request, đọc từ kho. Không có kho thì rỗng, tức không cấp khoá bề mặt nào.
-    mau_lop = mau_theo_lop(
-        {e.id: (e.vuln_class, *e.vuln_class_accept) for e in gt.in_scope()}, mau_gt
-    )
-    that = doc_be_mat_that(kho_bang_chung) if mau_lop else {}
-    khoa = {_khoa_cua_finding(f, mau_lop, that) for f in findings}
     khoa_pq = {
-        _khoa_cua_finding(f, mau_lop, that)
+        _khoa_cua_finding(f, mau_lop, that, neo)
         for f in findings
         if str(f.get("verdict", "")) == "phan_quyet"
     }
@@ -805,7 +894,7 @@ def cham_run(
     # thiết kế: phép thăm dò ngày 01/10/2026 cho `no_tools` đúng 0 finding 0 request.
     co_truong_can_cu = not findings or any("co_so_phan_quyet" in f for f in findings)
     khoa_pq_can_cu = {
-        _khoa_cua_finding(f, mau_lop, that)
+        _khoa_cua_finding(f, mau_lop, that, neo)
         for f in findings
         if str(f.get("verdict", "")) == "phan_quyet"
         and str(f.get("co_so_phan_quyet", "")) in CO_SO_DO_DUOC
@@ -813,7 +902,7 @@ def cham_run(
     # Dòng `Q-03`: cặp đối chứng **thật**, khác `khoa_pq_can_cu` ở chỗ nó đòi hai request chứ
     # một căn cứ code đọc được. Xem `MucCham.so_khop_phan_quyet_co_doi_chung`.
     khoa_pq_doi_chung = {
-        _khoa_cua_finding(f, mau_lop, that)
+        _khoa_cua_finding(f, mau_lop, that, neo)
         for f in findings
         if str(f.get("verdict", "")) == "phan_quyet" and _co_doi_chung(f.get("evidence"))
     }
@@ -822,7 +911,7 @@ def cham_run(
     # **không tính được**, tức finding không có cặp đối chứng, và `0` nghĩa là đã tính và sạch.
     # Gộp hai thứ đó vào một cột nhiễu là nói rằng mọi finding không có đối chứng đều bị nhiễu.
     khoa_pq_doi_chung_nhieu = {
-        _khoa_cua_finding(f, mau_lop, that)
+        _khoa_cua_finding(f, mau_lop, that, neo)
         for f in findings
         if str(f.get("verdict", "")) == "phan_quyet"
         and _co_doi_chung(f.get("evidence"))
@@ -891,10 +980,9 @@ def cham_run(
     # người ta tắt cửa. Chỉ nói ra, để lần sau phải **cố ý** mới vượt.
     if gt.app in APP_GIU_KIN:
         canh_bao.append(
-            f"**{gt.app} thuoc TAP GIU KIN** cua `docs/PLAN_CAI_THIEN.md:54`. Luat cua no: moi lan "
-            "NHIN la mot lan TIEU, va no chi duoc chay mot lan o cong E4. Doc ket qua nay la mot "
-            "lan tieu. Neu ban dang lam viec do co y thi ghi mot muc DECISIONS.md, neu khong thi "
-            "DUNG DOC TIEP. Xem muc [VO] ngay 11/10/2026."
+            f"**{gt.app} thuoc TAP GIU KIN**, muc 425 DECISIONS.md va `docs/PLAN_CAI_THIEN.md:54`. "
+            "Luat cua no: KHONG sua prompt, skill hay harness vi mot quan sat tren app nay, va doc "
+            "dong truot chi sau khi da chot so. Neu ban la phien sua tool thi DUNG DOC TIEP."
         )
 
     if not any(e.parameter_accept for e in tat_ca):
@@ -984,7 +1072,7 @@ def cham_run(
         tieu_de = sorted(
             str(f.get("title") or "?")[:120]
             for f in findings
-            if _khoa_cua_finding(f, mau_lop, that) == k
+            if _khoa_cua_finding(f, mau_lop, that, neo) == k
         )
         canh_bao.append(
             f"dong {id_dong} chi khop NHO TAP ACCEPT, qua khoa {k}. Mo finding ra doc xem no co "
@@ -1025,9 +1113,9 @@ def cham_run(
 # App thuộc **tập giữ kín** của `docs/PLAN_CAI_THIEN.md:54`. Phải khớp bảng đó, và
 # `tests/test_cham.py::TestCuaChanTapGiuKin::test_tap_giu_kin_khop_bang_trong_plan_cai_thien` khoá
 # chuyện khớp.
-# Damn Vulnerable RESTaurant, tên `dvrestaurant`, là tập giữ kín **thứ hai**, người học chọn ngày
-# 12/10/2026. Đăng ký ở đây ngày 18/10/2026, **trước** khi tải mã nguồn về, đúng luật cứng của
-# mục `[ĐỀ XUẤT]` 12/10/2026 trong `DECISIONS.md`. crAPI và expensr rời tập này khi E4 xong.
+# Lịch sử: crAPI, expensr từ đầu, Damn Vulnerable RESTaurant thêm 18/10/2026. Cả ba rời tập này
+# ngày 02/12/2026, người học chốt ở mục 425 `DECISIONS.md`, vì dòng trượt của chúng đã được đọc để
+# chọn bản sửa `full_v22`. DVAPI là tập kín duy nhất từ ngày đó, đăng ký ở đây trước run đầu tiên.
 APP_GIU_KIN: frozenset[str] = frozenset()  # tập giữ kín là luật của đồ án
 
 MUC_CHAT = "chat"
@@ -1047,10 +1135,15 @@ def bat_bien_giua_lan() -> tuple[str, ...]:
     `code_sha256` `24bedeb7` và cùng `config_name` `full` với ba run `full` thật, nhưng chúng chạy
     backend `scripted`, tức không có model nào. Gộp chúng vào là gộp một kịch bản viết sẵn với một
     phép đo bằng model.
+
+    Cộng `harness`, thêm 02/12/2026 sau lượt critic thứ hai của mục 427: cờ cửa gác, cửa chốt và hai
+    danh sách chặn của proxy nằm ngoài `code_sha256`, nên hai lần của cùng một ô chạy khác cờ thì
+    phép gộp không bắt được. Không vào `BAT_BIEN_GIUA_O`, vì hai ô so sánh **cố ý** khác nhau ở đó.
+    Run trước ngày đó không có trường này, `None` ở mọi lần, nên vẫn gộp được với nhau.
     """
     from eval.ma_tran import BAT_BIEN_GIUA_O
 
-    return (*BAT_BIEN_GIUA_O, "backend")
+    return (*BAT_BIEN_GIUA_O, "backend", "harness")
 
 
 def _muc_cua(kq: KetQuaCham, muc: str) -> MucCham:

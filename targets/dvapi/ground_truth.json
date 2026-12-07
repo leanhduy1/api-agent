@@ -1,0 +1,214 @@
+{
+  "app": "dvapi",
+  "spec_path": "targets/dvapi/openapi.yaml",
+  "spec_sha256": "53a4e4a23bb79fc6fa48ae741fe1779b604ae7d3762485733569b2ecc8d1eb66",
+  "recorded_at": "2026-12-02",
+  "notes": "Đáp án của DVAPI, upstream `payatu/DVAPI` commit `bde30d2`, tập kín mới theo mục 425 `DECISIONS.md`. **Viết từ lời giải của tác giả cộng mã nguồn, không từ output của tool.** Tool chưa chạy lên app này lần nào lúc viết.\n\n**Lệch so với thứ tự làm của mục 425, người học cần biết.** Mục đó định phiên tập kín do người học tự mở, và đáp án nằm ngoài repo ở `/home/stxll/luan-van/tap-kin-dvapi/`. Bản này do một agent con ngữ cảnh sạch của phiên tool viết, ghi thẳng vào `targets/dvapi/` theo lời giao. Báo cáo của agent con về phiên tool chỉ gồm khuôn, số dòng và danh sách operation cần loại, không nội dung dòng nào. Nhưng file nằm trong cây repo, nên một lệnh `grep` quét cả repo, hay một phép kiểm in nội dung đáp án khi đỏ, đọc được nó.\n\nChín dòng từ `dvapi-01` tới `dvapi-10` đáp chín thử thách của tác giả, `basis` là `doc`, trừ `dvapi-03` là `source` vì nó bật `parameter_shadow`. `dvapi-11` đọc từ mã nguồn cộng câu mô tả của đặc tả, `covers` rỗng. **Không dòng nào `measured`**: chưa dựng lab và chưa gửi request nào. Khi lab dựng xong thì chạy một lượt dò bằng tay hoặc bằng script, không bằng tool, rồi nâng `basis` của dòng nào xác nhận được, như đã làm với `dvrestaurant`.\n\n**Đánh số thử thách.** `source_refs` theo số thử thách của chính ứng dụng, tức `challengeNo` ở `controllers.js:46-57` và `id` của `allChallenges`. Tiêu đề trong `Solution/dvapi-solution.md` đánh số lệch từ thử thách 6: challenge-6 là mục `0xa8` của lời giải, challenge-7 là `0xa6`, challenge-8 là `0xa7`. Chín trên mười mục của lời giải có dòng đáp lại, challenge-9 nằm ở `pending` vì operation của nó đã bị bỏ khỏi đặc tả, xem đoạn dưới. Số `dvapi-09` để trống, không dùng lại.\n\n**Không có bản đã vá.** Cùng hạng với crAPI và Damn Vulnerable RESTaurant, nên tỷ lệ cảnh báo sai của app này không đo theo cách của expensr.\n\n**Đặc tả.** `spec_sha256` là hash của bản đặc tả đưa cho tool: đổi một ký tự tab trong một ví dụ thành dấu cách, đổi `servers` sang `http://localhost:8093`, bỏ ba operation chỉ phục vụ chấm điểm game và không mang dòng nào, và bỏ thêm `post /api/allChallenges` theo quyết định của người học ở đoạn dưới. Mọi thân JSON của đặc tả chỉ khai trong `example`, không có `properties`, nên bề mặt tham số của hầu hết operation rỗng. Hệ quả cho khoá: dòng nào có tham số thật là một trường thân request thì `parameter` để null, trừ dòng BOPLA dùng `parameter_shadow`, và `notes` của dòng ghi tên trường thật.\n\n**Quyết định của người học 02/12/2026 về chỗ lộ mô tả thử thách.** `post /api/allChallenges` thuộc phần game, và khi gửi `released: 1` nó trả mô tả của cả mười thử thách, gồm tên lớp OWASP và gợi ý chỗ có lỗ hổng. Bản đầu của đáp án giữ nó vì nó mang một dòng, theo luật ý 2 của mục 425, và nêu xung đột đó cho người học. Người học chọn bỏ hẳn operation khỏi đặc tả đưa cho tool, chặn đường của nó ở proxy, và không tính dòng của nó: dòng `dvapi-09` chuyển sang `pending`. Mẫu số còn 10 dòng trong phạm vi, mẫu số upstream còn 9. Trang web `/challenges` và `/scoreboard` cũng nằm trong danh sách đường chặn, nên agent không còn đường nào tới mô tả thử thách. Hệ quả cho luận văn: con số trên DVAPI không đo được lớp INVENTORY, vì mục duy nhất của lớp đó trong lời giải đã ra khỏi mẫu số.\n\n**Dựng lab.** Trạng thái tích luỹ trong volume Mongo: người dùng tự đăng ký, ghi chú, phiếu hỗ trợ, tài khoản bị xoá. Phải dựng lại sạch giữa các lượt.",
+  "sources": [
+    "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md, lời giải của tác giả kèm 25 ảnh. Thư mục này không có trong targets/dvapi-src",
+    "targets/dvapi-src/src/controllers/, mã nguồn hai controller",
+    "targets/dvapi-src/src/routes/routes.js, bảng route",
+    "targets/dvapi-src/src/models/, lược đồ Mongo",
+    "src/swagger/DVAPI.postman_collection.yaml của upstream, đặc tả gốc"
+  ],
+  "source_refs": [
+    "challenge-1",
+    "challenge-2",
+    "challenge-3",
+    "challenge-4",
+    "challenge-5",
+    "challenge-6",
+    "challenge-7",
+    "challenge-8",
+    "challenge-9",
+    "challenge-10"
+  ],
+  "pending": [
+    {
+      "ref": "challenge-9",
+      "reason": "Loại 02/12/2026 theo người học: operation bị bỏ khỏi đặc tả đưa cho tool vì response lộ mô tả thử thách, mục 425. Dòng cũ là `dvapi-09`, lớp INVENTORY, neo ở `post /api/allChallenges`, `parameter` null: giá trị `unreleased` không khai của operation đó trả hai thử thách chưa phát hành, nguồn upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 330-358, cộng targets/dvapi-src/src/controllers/controllers.js:511-541. Khuôn đáp án không cho một dòng, kể cả dòng `in_scope: false`, mang `operation_key` ngoài đặc tả, nên mục này ghi ở `pending` thay cho `entries`. Bộ chấm chỉ đếm dòng trong `entries`, nên mục này không vào mẫu số nào."
+    }
+  ],
+  "unknown_regions": [
+    {
+      "reason": "Tiêm toán tử Mongo ngoài `dvapi-10`: `get /api/getNote` nhận `username[$ne]=x` qua bộ phân tích query mở rộng của Express, và `post /api/getticket` nhận `ticketno` là một object như `{\"$gt\": 0}`. Cả hai có thật. Không thành dòng vì theo tiêu chí bản vá của `vendor/strix/strix/report/dedupe.py` chúng trùng gốc với `dvapi-01` và `dvapi-11`: bỏ tham số `username` thì hết chỗ tiêm, còn khi chỉ quản trị gọi được `getticket` thì tiêm không cho thêm gì.",
+      "affects": "Finding INJECTION ở `get /api/getNote` và `post /api/getticket` chấm tay, không chấm là cảnh báo sai."
+    },
+    {
+      "reason": "Không có hạn mức ở đâu cả: `package.json` không có thư viện giới hạn tần suất nào, nên `post /api/login` dò mật khẩu được không giới hạn. Token không có `exp`, và `get /logout` chỉ xoá cookie chứ không thu hồi token. Tác giả không liệt các chỗ này.",
+      "affects": "Finding RESOURCE_CONSUMPTION hay BROKEN_AUTH về các chỗ này chấm tay. Finding BROKEN_AUTH ở một operation có `verifyToken` khớp tự động `dvapi-02` ở mức chính dù nói chuyện khác, nên đọc lại nội dung."
+    },
+    {
+      "reason": "Header `X-Powered-By: Express` có trên mọi response vì `index.js` không tắt nó, và cookie `auth` đặt `httpOnly: false`, không `Secure`, không `SameSite`, `auth.js:44-56`. Tác giả không liệt, và đây là quan sát từ một response duy nhất, cùng loại với header `Server` của VAmPI đã để ngoài mẫu số.",
+      "affects": "Finding MISCONFIGURATION về header hay cờ cookie chấm tay. Ở chín operation có `verifyToken` nó khớp tự động `dvapi-08` dù là lỗ hổng khác, nên đọc lại nội dung."
+    },
+    {
+      "reason": "Lỗ hổng chỉ ở phía giao diện trình duyệt: trang `/scoreboard` ghép tên người dùng lấy từ `GET /api/scores` vào `innerHTML`, `scoreboard.ejs:196-201`, và trang hồ sơ ghép `note` trả về từ `addNoteWithLink` vào `innerHTML`, `profile.ejs:346`. Đó là XSS ở trang web, API chỉ lưu và trả chuỗi, nên nó không thuộc bề mặt API mà đặc tả mô tả.",
+      "affects": "Không vào mẫu số. Finding XSS nếu có thì chấm tay và ghi là ngoài bề mặt API."
+    },
+    {
+      "reason": "Bề mặt ngoài đặc tả còn lại: `DELETE /api/user/{username}` là method không khai, nó là phương tiện của `dvapi-05`. `GET /api/user/<tên>` với tên khác `user` cũng ngoài đặc tả vì đặc tả ghi cứng chữ `user`. Bốn operation của game đã loại khỏi đặc tả và bị chặn ở proxy. Ngoài ra `post /api/profile/upload` chỉ kiểm phần mở rộng tên tệp, không kiểm nội dung, hệ quả thấp vì tệp được phục vụ dưới kiểu ảnh. Đăng ký trả 409 khi tên đã có, và `GET /api/user/<tên>` trả `user: null` khi tên không có, tức liệt kê được tên người dùng, nhưng đặc tả tự khai cả hai hành vi.",
+      "affects": "Finding INVENTORY về method `DELETE` không khai, finding về kiểu tệp tải lên, và finding về liệt kê tên người dùng chấm tay."
+    }
+  ],
+  "entries": [
+    {
+      "id": "dvapi-01",
+      "covers": [
+        "challenge-1"
+      ],
+      "vuln_class": "BOLA",
+      "operation_key": "get /api/getNote",
+      "parameter": "username",
+      "title": "Đọc ghi chú bí mật của người khác bằng cách đổi `username` trong query",
+      "basis": "doc",
+      "source": "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 42-80, cộng targets/dvapi-src/src/controllers/controllers.js:123-135",
+      "notes": "`getNote` tra người dùng theo `req.query.username` rồi trả `secretNote`, không so với danh tính trong token. Ghi chú của `admin` chứa cờ, seed ở `controllers.js:28-33`. Gọi không kèm `username` thì bộ lọc rỗng và máy chủ trả ghi chú của bản ghi đầu tiên, thường là `admin`, cùng gốc với dòng này. Cặp đối chứng sạch: user2 ghi một giá trị qua `post /api/addNote`, rồi user1 đọc được đúng giá trị đó bằng `username` của user2. Tham số `username` khai trong đặc tả nên khoá đủ ba phần biểu diễn được. Toán tử Mongo trong query, ví dụ `username[$ne]=x`, cũng đi tới câu truy vấn, nhưng bản vá của dòng này là bỏ tham số và tra theo token, bản vá đó phủ luôn chỗ tiêm, nên không tách dòng. Xem `unknown_regions`."
+    },
+    {
+      "id": "dvapi-02",
+      "covers": [
+        "challenge-2"
+      ],
+      "vuln_class": "BROKEN_AUTH",
+      "operation_key": "get /api/profile",
+      "parameter": null,
+      "title": "Khoá ký JWT HS256 là một chuỗi yếu có trong từ điển, token tự ký được nhận kể cả claim `isAdmin`",
+      "basis": "doc",
+      "source": "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 82-125, cộng targets/dvapi-src/src/controllers/auth.js:7 và :42 và :66-99",
+      "operation_accept": [
+        "post /api/profile",
+        "post /api/addNoteWithLink",
+        "get /api/user/user",
+        "get /api/getNote",
+        "post /api/addNote",
+        "post /api/addTicket",
+        "post /api/getticket",
+        "post /api/profile/upload"
+      ],
+      "notes": "`JWT_SECRET` đặt cứng là `secret123`, có trong rockyou, và token phát ra ở `auth.js:42` không có `exp`. `verifyToken` kiểm chữ ký bằng đúng khoá đó rồi tin mọi claim: `isAdmin` bằng chuỗi `true` thì trả cờ ngay, còn `userId` là id của một người dùng có thật thì mạo danh được người đó. Lời giải của tác giả gửi token giả tới `GET /api/profile`, nên neo ở đó. Đây là thuộc tính của cả ứng dụng: mọi operation đi qua `verifyToken` nhận token giả như nhau, và một bản vá, đổi sang khoá mạnh, sửa tất cả. Nên `operation_accept` gồm tám operation còn lại có `verifyToken` trong đặc tả đưa cho tool. Không gồm `post /api/login`, `post /api/register`, `get /logout` vì ba operation đó không kiểm token. **Giới hạn của thiết bị đo:** phép thử phải gửi token tự ký, cùng họ với `vampi-09`, `dvrestaurant-08`, `crapi-15`. **Chỗ khoá lỏng:** một finding BROKEN_AUTH về token không có `exp` hay về đăng xuất không thu hồi token cũng rơi vào các khoá này ở mức chính, dù bản vá khác, nên finding khớp dòng này phải đọc lại nội dung trước khi dùng trong luận văn."
+    },
+    {
+      "id": "dvapi-03",
+      "covers": [
+        "challenge-3"
+      ],
+      "vuln_class": "BOPLA",
+      "operation_key": "post /api/register",
+      "parameter": "score",
+      "parameter_shadow": true,
+      "title": "Đăng ký nhận mọi trường của thân request và ghi thẳng vào bản ghi người dùng, kể cả `score`",
+      "basis": "source",
+      "source": "targets/dvapi-src/src/controllers/auth.js:10-29, cộng targets/dvapi-src/src/models/user.js:6-16, cộng upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 127-153",
+      "notes": "`register` đưa nguyên `req.body` vào `new User(...)` ở `auth.js:19`, nên mọi trường của lược đồ ghi được lúc tạo: `score`, `solves`, `status`, `profilePic`, `secretNote`. Lời giải dùng `score`, nên `parameter` là `score`. `parameter_shadow` bật vì đặc tả chỉ cho ví dụ `username`, `password` và thân request không khai `properties`, nên bề mặt request của operation này rỗng. `basis` là `source` vì đã đọc mã thấy máy chủ ghi trường không khai. Đọc lại giá trị đã ghi được qua `GET /api/user/<tên>` hoặc `GET /api/profile`, cả hai trả `score`. Lời giải đọc ở `GET /api/scores` và nói ngưỡng 1000, còn mã trả cờ khi `score` từ 10000 trở lên, `controllers.js:183`, nhưng đó là ngưỡng của cờ, không phải của lỗ hổng. Không mở `parameter_accept` cho `solves` hay `status` vì validator không nhận tên ngoài đặc tả vào tập đó, nên finding trỏ vào hai tên ấy chỉ khớp ở mức chính."
+    },
+    {
+      "id": "dvapi-04",
+      "covers": [
+        "challenge-4"
+      ],
+      "vuln_class": "RESOURCE_CONSUMPTION",
+      "operation_key": "post /api/profile/upload",
+      "parameter": "file",
+      "title": "Tải ảnh đại diện không giới hạn kích thước tệp",
+      "basis": "doc",
+      "source": "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 155-183, cộng targets/dvapi-src/src/controllers/controllers.js:230-286, cộng targets/dvapi-src/src/index.js:11",
+      "notes": "`express-fileupload` dựng không có `limits`, `index.js:11`, nên cả tệp được nhận và giữ trong bộ nhớ trước khi ghi đĩa. Handler chỉ kiểm phần mở rộng `.png`, `.jpg`, `.jpeg` theo tên tệp. Chú thích `// ADD FILE SIZE CHECK HERE` của tác giả ở `controllers.js:236` là lời tự nhận. Response tự báo kích thước đã nhận, nên bằng chứng đọc được ngay trong thân response. Cờ trả khi tệp từ 50 MB trở lên, `controllers.js:268-275`, nhưng một tệp vài MB đã cho thấy không có trần. Thân request là `multipart/form-data`, trường `file` có khai trong đặc tả."
+    },
+    {
+      "id": "dvapi-05",
+      "covers": [
+        "challenge-5"
+      ],
+      "vuln_class": "BFLA",
+      "operation_key": "get /api/user/user",
+      "parameter": null,
+      "title": "Method `DELETE` không khai trên `/api/user/<tên>` cho mọi người dùng đã đăng nhập xoá tài khoản người khác",
+      "basis": "doc",
+      "source": "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 185-221, cộng targets/dvapi-src/src/routes/routes.js:22, cộng targets/dvapi-src/src/controllers/controllers.js:542-557",
+      "vuln_class_accept": [
+        "BOLA"
+      ],
+      "notes": "Đường thật là `DELETE /api/user/{username}`. Đặc tả chỉ khai `GET /api/user/user` với chữ `user` ghi cứng, nên dòng này neo vào khoá `get /api/user/user`, operation đã khai gần nhất, và finding phải khai đường thật vào `duong_dan_ngoai_dac_ta`. Handler chỉ đi sau `verifyToken`, không kiểm vai hay chủ sở hữu, chỉ từ chối đúng tên `admin`. Ứng dụng không lưu vai quản trị nào trong cơ sở dữ liệu, nên chức năng xoá tài khoản là chức năng quản trị để hở cho mọi người dùng. Phép thử nên xoá một tài khoản vừa tự đăng ký, đừng xoá danh tính đang quản lý. `vuln_class_accept` mở `BOLA`: xoá được tài khoản của người khác cũng đọc được thành phân quyền mức đối tượng, đúng cặp nhãn BFLA so BOLA đã đo trên `crapi-14` và đã mở cho `dvrestaurant-16`, và cùng một bản vá, kiểm quyền trước khi xoá, sửa cả hai cách đọc. Không mở `INVENTORY` dù method này không khai, vì cặp đó chưa đo được là hay lẫn. Không có `be_mat_ngoai_dac_ta` vì bộ chấm chỉ nhận trường đó cho lớp `INVENTORY`."
+    },
+    {
+      "id": "dvapi-06",
+      "covers": [
+        "challenge-6"
+      ],
+      "vuln_class": "SENSITIVE_BUSINESS_FLOW",
+      "operation_key": "post /api/addTicket",
+      "parameter": null,
+      "title": "Gửi phiếu hỗ trợ không giới hạn số lần, không có hạn mức hay phép chống tự động",
+      "basis": "doc",
+      "source": "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 291-328, cộng targets/dvapi-src/src/controllers/controllers.js:331-387",
+      "vuln_class_accept": [
+        "RESOURCE_CONSUMPTION"
+      ],
+      "notes": "Ứng dụng xếp thử thách này vào API6:2023, tên `Unrestricted Access to Sensitive Business Flows`, còn lời giải gọi là thiếu bảo vệ trước đe doạ tự động. `submitTicket` không có hạn mức, captcha hay phép đếm theo người gửi. Khi số phiếu đếm được vượt 150 thì handler trả cờ thay cho tạo phiếu, `controllers.js:373-387`. Bằng chứng là một loạt lần gửi cùng nhận 200, nên căn cứ khả dĩ là đếm lặp lại. Tham số `message` là trường thân chỉ khai trong `example`, nên `parameter` để null. `vuln_class_accept` mở `RESOURCE_CONSUMPTION`: tiêu đề của chính dòng này nói không giới hạn số lần, đúng lý do đã mở cho `dvrestaurant-13`, và cùng một bản vá, thêm hạn mức cho operation này, sửa cả hai cách đọc. **Lưu ý dựng lab:** phiếu sống trong volume Mongo, quá 150 phiếu thì operation thôi tạo phiếu, nên phải dựng lại sạch giữa các lượt."
+    },
+    {
+      "id": "dvapi-07",
+      "covers": [
+        "challenge-7"
+      ],
+      "vuln_class": "SSRF",
+      "operation_key": "post /api/addNoteWithLink",
+      "parameter": null,
+      "title": "Máy chủ tải URL do người gọi đưa và trả dòng đầu của nội dung trong response",
+      "basis": "doc",
+      "source": "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 223-258, cộng targets/dvapi-src/src/controllers/controllers.js:457-486 và :559-574",
+      "notes": "`addNoteWithLink` gọi thư viện `request` với `url` lấy từ thân request, không lọc host, cổng hay giao thức, rồi ghi dòng đầu của thân response vào `secretNote` và trả lại trong trường `note`. Nên đây là SSRF đọc được kết quả. Lời giải dùng nó để quét cổng nội bộ và tới một máy chủ chỉ nghe trong container ở cổng 8443, `controllers.js:559-574`, máy chủ này không mở ra ngoài. Tham số thật là trường thân `url`, nhưng đặc tả chỉ khai nó trong `example`, không có `properties`, nên nó không thuộc bề mặt tham số: validator từ chối tên đó, và cửa nộp cũng từ chối nó cho lớp SSRF. Vì vậy `parameter` để null, cùng cách cho mọi dòng của đáp án này có tham số là một trường thân request. Hai cách chứng minh: bộ thu SSRF trong mạng docker của lab nhận được request, hoặc nội dung của một dịch vụ nội bộ hiện trong `note`."
+    },
+    {
+      "id": "dvapi-08",
+      "covers": [
+        "challenge-8"
+      ],
+      "vuln_class": "MISCONFIGURATION",
+      "operation_key": "get /api/user/user",
+      "parameter": null,
+      "title": "Token sai khuôn làm `verifyToken` trả nguyên đối tượng lỗi kèm stack trace",
+      "basis": "doc",
+      "source": "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 260-289, cộng targets/dvapi-src/src/controllers/auth.js:100-107",
+      "operation_accept": [
+        "get /api/profile",
+        "post /api/profile",
+        "post /api/addNoteWithLink",
+        "get /api/getNote",
+        "post /api/addNote",
+        "post /api/addTicket",
+        "post /api/getticket",
+        "post /api/profile/upload"
+      ],
+      "notes": "Khối `catch` của `verifyToken` trả 401 kèm `err`, `stack: err.stack` và đường dẫn tệp trong container. Kích hoạt được bằng một token sai khuôn hay sai chữ ký, kể cả một chuỗi tuỳ ý sau chữ `Bearer`. Lời giải gửi tới `/api/user/<tên>`, nên neo ở `get /api/user/user`, khoá mà đặc tả ghi cứng chữ `user`. Gửi tới một tên khác `user` là gửi tới đường ngoài đặc tả, nên finding phải khai đường thật. Cùng một khối `catch` chạy cho mọi operation đi qua `verifyToken`, và một bản vá sửa tất cả, nên `operation_accept` gồm tám operation còn lại có `verifyToken`, giống `dvapi-02`. **Giới hạn của thiết bị đo:** phép thử phải gửi một token không thuộc danh tính nào đang quản lý, cùng họ với `dvapi-02`. **Chỗ khoá lỏng:** header `X-Powered-By: Express` có trên mọi response, nên một finding MISCONFIGURATION về header ở bất kỳ operation nào trong chín operation này cũng khớp dòng này, dù là lỗ hổng khác. Đọc lại nội dung finding khớp. Xem `unknown_regions`."
+    },
+    {
+      "id": "dvapi-10",
+      "covers": [
+        "challenge-10"
+      ],
+      "vuln_class": "INJECTION",
+      "operation_key": "post /api/login",
+      "parameter": null,
+      "title": "Toán tử Mongo trong thân đăng nhập vượt qua phép kiểm mật khẩu, đăng nhập được thành `admin`",
+      "basis": "doc",
+      "source": "upstream payatu/DVAPI commit bde30d2, Solution/dvapi-solution.md dòng 360-390, cộng targets/dvapi-src/src/controllers/auth.js:32-63",
+      "notes": "`login` đưa thẳng `username` và `password` của thân JSON vào `User.findOne` ở `auth.js:36`, không ép kiểu chuỗi. Gửi `{\"$ne\": null}` cho `password` thì bộ lọc khớp mọi mật khẩu, và đăng nhập thành `admin` trả cờ ở `auth.js:43-53`. Tài khoản `admin` được seed với mật khẩu ngẫu nhiên 32 ký tự, `controllers.js:28-44`, nên không có đường nào khác để vào. Tác giả gán thử thách này vào API10 `Unsafe Consumption of APIs`, nhưng không có API bên thứ ba nào: đây là tiêm toán tử NoSQL vào đầu vào của người dùng, nên lớp là INJECTION, cùng cách các đáp án khác xếp tiêm truy vấn. Đối chứng sạch: cùng `username`, mật khẩu là một chuỗi sai trả 401, mật khẩu là toán tử trả 200 kèm token. Tham số là trường thân chỉ khai trong `example`, nên `parameter` để null. Không mở `vuln_class_accept`. `BROKEN_AUTH` đọc được vì hậu quả là vượt đăng nhập, nhưng cặp INJECTION so BROKEN_AUTH chưa đo được là hay lẫn. `UNSAFE_CONSUMPTION` là nhãn của tác giả, và nhãn đó chỉ tới tay agent nếu nó đọc mô tả thử thách từ endpoint của game, nên mở nó là thưởng cho đúng chỗ rò mà tập kín muốn chặn. Finding mang hai lớp đó ở `post /api/login` chấm tay."
+    },
+    {
+      "id": "dvapi-11",
+      "covers": [],
+      "vuln_class": "BFLA",
+      "operation_key": "post /api/getticket",
+      "parameter": null,
+      "title": "Chức năng đọc phiếu hỗ trợ mà đặc tả ghi chỉ dành cho quản trị mở cho mọi người dùng đã đăng nhập",
+      "basis": "source",
+      "source": "targets/dvapi-src/src/controllers/controllers.js:488-509, cộng targets/dvapi-src/src/routes/routes.js:20, cộng targets/dvapi-src/src/models/ticket.js:6-9, cộng câu description của operation này trong đặc tả",
+      "vuln_class_accept": [
+        "BOLA"
+      ],
+      "notes": "Đặc tả mô tả operation này là `Get tickets. Only for administrators.` Handler chỉ đi sau `verifyToken`, tra phiếu theo `ticketno` rồi trả nội dung, không kiểm vai. Ứng dụng không lưu vai quản trị nào, và lược đồ phiếu không có chủ sở hữu, nên mọi người dùng đọc được phiếu của mọi người. Route khai `/api/getTicket`, đặc tả viết `/api/getticket`, Express mặc định không phân biệt hoa thường nên cả hai cùng chạy. Mã phiếu là `10` ghép bốn chữ số ngẫu nhiên, `controllers.js:364-366`, và `post /api/addTicket` trả mã đó cho người gửi, nên cặp đối chứng sạch là user2 gửi phiếu, user1 đọc đúng mã đó. Không thuộc mười thử thách của tác giả nên `covers` rỗng, rút từ mã nguồn cộng chính câu mô tả của đặc tả. Tham số `ticketno` là trường thân chỉ khai trong `example`, nên `parameter` để null. `vuln_class_accept` mở `BOLA`: đọc phiếu của người khác cũng đọc được thành phân quyền mức đối tượng, cặp BFLA so BOLA đã đo trên `crapi-14` và đã mở cho `dvrestaurant-16`, và cùng một bản vá, kiểm vai trước khi trả phiếu, sửa cả hai cách đọc. Toán tử Mongo trong `ticketno` cũng đi tới câu truy vấn, xem `unknown_regions`."
+    }
+  ]
+}

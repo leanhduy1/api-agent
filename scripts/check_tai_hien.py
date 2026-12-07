@@ -67,6 +67,7 @@ from tools.finding import Evidence, Finding, Observed  # noqa: E402
 from tools.identity import (  # noqa: E402
     HttpReply,
     IdentityManager,
+    cookie_cua,
     identities_from_dict,
     token_tu_run,
 )
@@ -147,7 +148,11 @@ def _sender_truc_tiep(base_url: str) -> Any:
             data = r.json()
         except ValueError:
             data = {}
-        return HttpReply(status=r.status_code, json=data if isinstance(data, dict) else {})
+        return HttpReply(
+            status=r.status_code,
+            json=data if isinstance(data, dict) else {},
+            cookies=cookie_cua(r.cookies.jar),
+        )
 
     return gui
 

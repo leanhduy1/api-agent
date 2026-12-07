@@ -1,0 +1,15 @@
+{
+  "name": "ai_tran_cuoi",
+  "description": "4 khối, không nạp skill nào.",
+  "blocks": [
+    "role",
+    "scope",
+    "coordination",
+    "reporting"
+  ],
+  "skills": [],
+  "frameworks": false,
+  "harness_tu": "full_v23",
+  "cua_gac": false,
+  "cua_chot": false
+}

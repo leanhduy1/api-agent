@@ -95,7 +95,9 @@ def _thuoc(runs: Sequence[Path], *, app: str, ban: Ban, muc: str) -> ThuocDong:
 def _main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="python -m eval.thuoc_dong")
     ap.add_argument("runs", nargs="+", type=Path)
-    ap.add_argument("--app", required=True, choices=["vampi", "crapi", "expensr", "dvrestaurant"])
+    ap.add_argument(
+        "--app", required=True, choices=["vampi", "crapi", "expensr", "dvrestaurant", "dvapi"]
+    )
     ap.add_argument("--ban", required=True, choices=[b.value for b in Ban])
     ap.add_argument("--muc", default="chat", choices=list(MUC))
     ap.add_argument(

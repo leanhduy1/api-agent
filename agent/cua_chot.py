@@ -35,11 +35,31 @@ from typing import Any
 
 from proxy.policy import TIER_TARGET
 from proxy.store import EvidenceStore
+from tools.ngoai_dac_ta import UngVien, chua_thu, ung_vien
 from tools.oracle_chenh_lech import DongKho, LopKetCuc, doc_json, tim_lop_ket_cuc, tim_nhom
 from tools.spec import Spec
+from tools.trang_thai import CapTrangThai, truong_trang_thai
+from tools.trang_thai import quet as quet_trang_thai
 from tools.truong_khong_tran import CapTruong, doc_than, quet, truong_chuoi_khong_tran
 
 INFRA = "infra"
+TIEN_TO_TU_KHAI = "tu_ky:"
+
+
+def la_jwt(token: str) -> bool:
+    """Token có hình dạng JWT: ba đoạn base64url, đoạn đầu giải ra JSON có khoá `alg`."""
+    import base64
+    import json
+
+    phan = token.split(".")
+    if len(phan) != 3 or not phan[0]:
+        return False
+    try:
+        dau = json.loads(base64.urlsafe_b64decode(phan[0] + "=" * (-len(phan[0]) % 4)))
+    except (ValueError, TypeError):
+        return False
+    return isinstance(dau, dict) and "alg" in dau
+
 
 # Bao nhiêu lần `Stop` liên tiếp mà tập operation chưa chạm **không đổi** thì mới chặn.
 #
@@ -88,6 +108,10 @@ class CuaChot:
         lop_da_nop: Callable[[], set[str]] = set,
         dem_rieng_chuyen_gia: bool = False,
         truong_khong_tran: bool = False,
+        chu_ky_jwt: bool = False,
+        token_la_jwt: Callable[[], bool] = lambda: False,
+        trang_thai: bool = False,
+        ngoai_dac_ta: bool = False,
     ) -> None:
         self._evidence = evidence
         self._spec = spec
@@ -112,6 +136,21 @@ class CuaChot:
         self._truong_khong_tran = truong_khong_tran
         self._dung_tien_tkt = 0
         self._tkt_truoc: frozenset[str] = frozenset()
+        # Điều kiện thứ **sáu** và **bảy**, mục 413. Tắt mặc định, cùng lý do với hai cờ trên.
+        # Mỗi điều kiện có bộ đếm riêng như mục 374 và 387: cả hai đều là khoảng trống co lại
+        # chậm, nên dùng chung bộ đếm hợp là bỏ đói chúng.
+        self._chu_ky_jwt = chu_ky_jwt
+        self._token_la_jwt = token_la_jwt
+        self._dung_tien_jwt = 0
+        self._trang_thai = trang_thai
+        self._truong_tt = truong_trang_thai(spec.operations) if trang_thai else {}
+        self._dung_tien_tt = 0
+        self._tt_truoc: frozenset[str] = frozenset()
+        # Điều kiện thứ **tám**, mục 414. Tắt mặc định. Bộ đếm riêng, cùng lý do mục 387.
+        self._ngoai_dac_ta = ngoai_dac_ta
+        self._ung_vien = ung_vien(spec.operations) if ngoai_dac_ta else []
+        self._dung_tien_nd = 0
+        self._nd_truoc: frozenset[str] = frozenset()
         self._da_chan = 0
         self._lan_stop = 0
         # Tập chưa chạm ở lần `Stop` trước, cùng số lần liên tiếp nó **không đổi**. Xem docstring
@@ -311,6 +350,87 @@ class CuaChot:
                     rows.append((op.key, t, v))
         return [c for c in quet(rows) if c.chua_thu]
 
+    def chu_ky_chua_thu(self) -> bool:
+        """Token của run là JWT mà run **chưa gửi request nào** dưới một token tự khai.
+
+        Điều kiện thứ **sáu** của cửa, mục 413 `DECISIONS.md`. Bật bằng `cua_chot_chu_ky_jwt`.
+
+        **Vì sao, đo được trên `runs/v21-do`:** hai dòng của hai app khác nhau có cùng cơ chế,
+        máy chủ không kiểm chữ ký token. Ở mọi lần chạy trượt hai dòng đó, kho bằng chứng có **0**
+        request dưới danh tính `tu_ky:` ở bất cứ operation nào, còn ở các lần trúng thì có. Tức
+        chưa một phép thử nào hỏi máy chủ có kiểm chữ ký không, dù operation đã nhận 14 tới 38
+        request.
+
+        **Hai sự thật, cả hai agent đều có:** token mục tiêu cấp là JWT (đọc từ token đang giữ,
+        không từ đáp án), và kho có hay không một request dưới token tự khai. Điều kiện ở cấp
+        **app** chứ không cấp operation, vì một phép thử chữ ký ở bất cứ operation nào cũng đã trả
+        lời câu hỏi cho bộ kiểm token dùng chung. Cấp operation thì crAPI có 30 operation cần xác
+        thực, lời chặn thành danh sách dài và chỉ đường quá cụ thể.
+
+        Tra Strix: `vendor/strix/strix/skills/vulnerabilities/authentication_jwt.md:33-37` dạy
+        bằng chữ phép thử `alg: none` và sửa chữ ký. Strix không có thành phần code nào kiểm phép
+        thử đó đã chạy chưa.
+        """
+        if not self._chu_ky_jwt:
+            return False
+        try:
+            if not self._token_la_jwt():
+                return False
+        except Exception:
+            return False
+        co_xac_thuc = False
+        for r in self._evidence.requests():
+            if r.blocked or r.tier != TIER_TARGET or r.source == INFRA:
+                continue
+            ten = str(r.identity or "")
+            if ten.startswith(TIEN_TO_TU_KHAI):
+                return False
+            if ten and ten != "anonymous":
+                co_xac_thuc = True
+        return co_xac_thuc
+
+    def trang_thai_mot_chieu(self) -> list[CapTrangThai]:
+        """Thao tác ghi hay xoá mới được thử ở đúng một trạng thái của đối tượng.
+
+        Điều kiện thứ **bảy** của cửa, mục 413. Bật bằng `cua_chot_trang_thai`. Luật dò nằm ở
+        `tools/trang_thai.py`, cùng lý do `tools/truong_khong_tran.py` nằm ở `tools/`: sửa luật dò
+        là đổi hành vi agent, nên nó phải nằm trong vân tay `code_sha256`.
+        """
+        if not self._trang_thai or not self._truong_tt:
+            return []
+        su_kien: list[tuple[str, Any]] = []
+        for r in self._evidence.requests():
+            if r.blocked or r.tier != TIER_TARGET or r.source == INFRA:
+                continue
+            op = self._spec.match_request(r.method, r.path)
+            if op is None:
+                continue
+            su_kien.append(("request", (op.key, r.method, op.path, r.url, r.body)))
+            res = self._evidence.response_of(r.id)
+            if res is None or not 200 <= res.status < 300:
+                continue
+            than = doc_json(res.body)
+            if than is not None:
+                su_kien.append(("response", (op.path, than)))
+        return quet_trang_thai(self._truong_tt, su_kien)
+
+    def ngoai_dac_ta_chua_thu(self) -> list[UngVien]:
+        """Ứng viên đường dẫn ngoài đặc tả mà run chưa gửi request nào tới.
+
+        Điều kiện thứ **tám** của cửa, mục 414 `DECISIONS.md`. Bật bằng `cua_chot_ngoai_dac_ta`.
+        Ứng viên là danh sách cố định có nguồn ở `tools/ngoai_dac_ta.py`. Đếm cả request bị trả
+        404, vì "đã thử" nghĩa là đã hỏi, không phải đã thấy. Đếm cả request gửi từ shell, vì một
+        lượt `ffuf` qua proxy là cách rẻ nhất để thử.
+        """
+        if not self._ngoai_dac_ta or not self._ung_vien:
+            return []
+        gui = [
+            r.path
+            for r in self._evidence.requests()
+            if not r.blocked and r.tier == TIER_TARGET and r.source != INFRA
+        ]
+        return chua_thu(self._ung_vien, gui)
+
     def _bo_qua(self, ly_do: str, **them: Any) -> None:
         """Ghi lại một lần cửa **cho dừng**, kèm vì sao. Không đổi hành vi chặn.
 
@@ -336,16 +456,22 @@ class CuaChot:
             con_or = self.op_thieu_cap_doi_chung()
             con_im = self.lop_im_lang()
             con_tk = self.truong_chua_thu()
+            con_jwt = self.chu_ky_chua_thu()
+            con_tt = self.trang_thai_mot_chieu()
+            con_nd = self.ngoai_dac_ta_chua_thu()
             so_request = len(self._evidence.requests())
         except Exception as e:
             self._bo_qua("loi", chi_tiet=f"{type(e).__name__}: {e}")
             return None
-        if not (con_op or con_cg or con_or or con_im or con_tk):
+        if not (con_op or con_cg or con_or or con_im or con_tk or con_jwt or con_tt or con_nd):
             # Đủ rồi thì quên trạng thái, để một run sau đó mở thêm operation không bị tính là
             # "đã dừng tiến" nhờ chuỗi đếm cũ.
             self._tap_truoc, self._dung_tien = frozenset(), 0
             self._cg_truoc, self._dung_tien_cg = frozenset(), 0
             self._tkt_truoc, self._dung_tien_tkt = frozenset(), 0
+            self._dung_tien_jwt = 0
+            self._tt_truoc, self._dung_tien_tt = frozenset(), 0
+            self._nd_truoc, self._dung_tien_nd = frozenset(), 0
             self._bo_qua("khong_con_khoang_trong")
             return None
         # Khoá đếm gồm **cả hai** khoảng trống: agent vừa bung thêm một chuyên gia cũng là đang
@@ -363,6 +489,13 @@ class CuaChot:
             # cũng là đang tiến. Tập này **đơn điệu giảm** như bốn tập trước, vì `lap_dai_nhat`
             # của một cặp chỉ lớn lên khi kho bằng chứng lớn lên.
             + [f"tk:{c.operation_key}.{c.truong}" for c in con_tk]
+            # Khoảng trống thứ sáu và bảy, mục 413. Cả hai đơn điệu giảm theo kho: một request
+            # tự khai đóng `jwt` vĩnh viễn, và một lần thử ở trạng thái thứ hai đóng một cặp.
+            + (["jwt:chu_ky"] if con_jwt else [])
+            + [f"tt:{c.operation_key}.{c.truong}" for c in con_tt]
+            # Khoảng trống thứ tám, mục 414. Đơn điệu giảm: một đường đã nhận request thì không
+            # quay lại tập.
+            + [f"nd:{u.duong_dan}" for u in con_nd]
         )
         # **Tập co lại nghĩa là agent CÒN đang tiến**, nên đếm lại từ đầu. Đây là chỗ phân biệt
         # "agent chưa tới" với "agent không còn định tới", và bản đầu không phân biệt được vì nó
@@ -424,7 +557,27 @@ class CuaChot:
         du_tkt = (
             self._truong_khong_tran and bool(con_tk) and self._dung_tien_tkt >= self._nguong_dung
         )
-        if self._dung_tien < self._nguong_dung and not du_cg and not du_tkt:
+        # Bộ đếm riêng cho ba điều kiện mục 413, 414. **Ngưỡng 1 khi agent đã bung ít nhất một
+        # chuyên gia, `nguong_dung` khi chưa**, cùng hình dạng mục 374 ngay trên. Bản đầu dùng
+        # `nguong_dung` trần trụi, và `docs/RAO_CAN_TOOL.md` mục 2.3 chỉ ra hệ quả số học: không
+        # điều kiện nào nổ được ở lần xin dừng đầu. Đo được ở `runs/v22-do` expensr lần 3: cửa tính
+        # ra `deleteReport.status` một chiều rồi cho dừng ở lần xin đầu, và `expensr-14` trượt.
+        # `da_bung_mot` giữ lại phần chặn khuyết tật mục 317: một run chưa chia việc thì vẫn đang
+        # dò bề mặt, và lúc đó vẫn đòi `nguong_dung`. Mục 416 `DECISIONS.md`.
+        nguong_moi = 1 if da_bung_mot else self._nguong_dung
+        self._dung_tien_jwt = self._dung_tien_jwt + 1 if con_jwt else 0
+        du_jwt = self._chu_ky_jwt and con_jwt and self._dung_tien_jwt >= nguong_moi
+        tt = frozenset(f"tt:{c.operation_key}.{c.truong}" for c in con_tt)
+        self._dung_tien_tt = 1 if (self._tt_truoc - tt) or not tt else self._dung_tien_tt + 1
+        self._tt_truoc = tt
+        du_tt = self._trang_thai and bool(con_tt) and self._dung_tien_tt >= nguong_moi
+        nd = frozenset(f"nd:{u.duong_dan}" for u in con_nd)
+        self._dung_tien_nd = 1 if (self._nd_truoc - nd) or not nd else self._dung_tien_nd + 1
+        self._nd_truoc = nd
+        du_nd = self._ngoai_dac_ta and bool(con_nd) and self._dung_tien_nd >= nguong_moi
+        if self._dung_tien < self._nguong_dung and not (
+            du_cg or du_tkt or du_jwt or du_tt or du_nd
+        ):
             self._bo_qua(
                 "chua_dung_tien",
                 dung_tien=self._dung_tien,
@@ -435,6 +588,12 @@ class CuaChot:
                 lop_im_lang=list(con_im),
                 dung_tien_tkt=self._dung_tien_tkt,
                 truong_chua_thu=[f"{c.operation_key}.{c.truong}" for c in con_tk],
+                chu_ky_chua_thu=con_jwt,
+                dung_tien_jwt=self._dung_tien_jwt,
+                trang_thai_mot_chieu=[f"{c.operation_key}.{c.truong}" for c in con_tt],
+                dung_tien_tt=self._dung_tien_tt,
+                ngoai_dac_ta_chua_thu=len(con_nd),
+                dung_tien_nd=self._dung_tien_nd,
             )
             return None
         self._da_chan += 1
@@ -453,6 +612,11 @@ class CuaChot:
                     }
                     for c in con_tk
                 ],
+                # Hai khoá mục 413. Thêm sau mọi khoá cũ, không đổi tên khoá nào.
+                "chu_ky_chua_thu": con_jwt,
+                "trang_thai_mot_chieu": [c.to_dict() for c in con_tt],
+                # Khoá mục 414.
+                "ngoai_dac_ta_chua_thu": [u.to_dict() for u in con_nd],
                 # Hai mốc này để lần sau chẩn đoán được **lúc nào** cửa nổ. Thiếu chúng, lượt
                 # chẩn đoán 09/11/2026 phải suy ra mốc bằng id request trong `evidence.sqlite`.
                 "so_request": so_request,
@@ -488,6 +652,44 @@ class CuaChot:
                 "nguyên lẫn tràn phía dưới. Hai đường đi tiếp, chọn một cho mỗi trường: gửi một "
                 "giá trị có đoạn lặp dài rồi đo thời gian trả lời, hoặc viết một câu nói vì sao "
                 "trường đó không đáng thử."
+            )
+        if con_jwt:
+            phan.append(
+                "Token mà mục tiêu cấp cho các danh tính của run này là JWT, nhưng run chưa gửi "
+                "request nào dưới một token tự khai (`tu_ky:`). Nghĩa là chưa phép thử nào hỏi máy "
+                "chủ **có kiểm chữ ký token hay không**, ở bất cứ operation nào. Đây là sự thật về "
+                "kho bằng chứng, không phải lời khai rằng có lỗ hổng. Hai đường đi tiếp: sửa một "
+                "token thật mà không ký lại (đổi một claim và giữ chữ ký cũ, hoặc đặt `alg` là "
+                '`none` và bỏ chữ ký), khai nó bằng `khai_token_tu_ky` với `nguon_goc="tu_ky"`, '
+                "gửi tới một operation cần xác thực rồi so với cùng request dưới `anonymous`. Hoặc "
+                "viết một câu nói vì sao phép thử đó không áp dụng."
+            )
+        if con_tt:
+            ds_tt = "; ".join(
+                f"{c.method} {c.path} mới thử khi `{c.truong}` là {', '.join(c.da_thu)}, run đã "
+                f"thấy đối tượng cùng loại ở {', '.join(x for x in c.da_thay if x not in c.da_thu)}"
+                for c in con_tt
+            )
+            phan.append(
+                f"Đặc tả khai trường trạng thái dạng enum, và kho bằng chứng cho thấy "
+                f"{len(con_tt)} "
+                f"thao tác ghi hay xoá **mới được thử ở đúng một trạng thái** của đối tượng, trong "
+                f"khi run đã thấy đối tượng cùng loại ở trạng thái khác: {ds_tt}. Một thao tác bị "
+                "chặn đúng ở trạng thái này vẫn có thể lọt ở trạng thái kia. Hai đường đi tiếp, "
+                "chọn một cho mỗi thao tác: đưa một đối tượng sang trạng thái khác rồi thử lại "
+                "thao tác đó, hoặc viết một câu nói vì sao trạng thái không ảnh hưởng tới nó."
+            )
+        if con_nd:
+            phan.append(
+                f"Có {len(con_nd)} đường chẩn đoán **ngoài đặc tả** mà run chưa gửi request nào "
+                "tới. Một endpoint chạy mà đặc tả không khai là bề mặt không ai thiết kế phân "
+                "quyền, và các đường gỡ lỗi hay theo dõi thường lộ cấu hình, mã nguồn hoặc "
+                "dữ liệu: "
+                f"{' '.join(u.duong_dan for u in con_nd)}. "
+                "Cách rẻ nhất là ghi danh sách vào một file trong `/work` rồi chạy một lượt "
+                "`ffuf` qua proxy với `-mc` gồm cả 401, 403, 405, mỗi đường một request. Thứ không "
+                "phải 404 thì gửi lại bằng `http_request` để có id bằng chứng, rồi nộp lớp "
+                "`INVENTORY` kèm `duong_dan_ngoai_dac_ta`. Hoặc viết một câu nói vì sao bỏ qua."
             )
         if con_or:
             ds_or = "; ".join(

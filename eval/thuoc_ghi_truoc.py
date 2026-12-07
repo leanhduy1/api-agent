@@ -46,6 +46,7 @@ import statistics as st
 from dataclasses import dataclass
 from math import comb
 from pathlib import Path
+from typing import Any
 
 from eval.ho_tu_choi import phan_ho
 from eval.lop_im_lang import quet as quet_im_lang
@@ -198,7 +199,7 @@ def doc_thuoc_phu(ngoai_dc: list[int], ngoai_dt: list[int]) -> tuple[bool, str]:
     return True, f"QUA: {chung}"
 
 
-def run_co_cap_im_lang(thu_muc: Path, **kw: str) -> dict[str, bool]:
+def run_co_cap_im_lang(thu_muc: Path, **kw: Any) -> dict[str, bool]:
     """Mỗi run dưới `thu_muc`: nó có ít nhất một cặp lớp im lặng không. Thước của `full_v17`."""
     cap = quet_im_lang(thu_muc, **kw)
     return {r: any(c.im_lang for c in cap if c.run == r) for r in sorted({c.run for c in cap})}

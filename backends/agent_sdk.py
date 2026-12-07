@@ -25,6 +25,7 @@ import functools
 import itertools
 import json
 import logging
+import os
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -599,6 +600,29 @@ def _refusal_category(msg: Any) -> str:
     return "unknown"
 
 
+# Biến môi trường mà `tests/conftest.py` đặt cho cả tiến trình pytest và mọi tiến trình con của nó.
+# Thêm 02/12/2026 sau khi một phép kiểm của `tests/test_ma_tran.py` khởi động **một run thật trên
+# crAPI**, có gọi model, chạy 2 phút rưỡi trước khi bị giết tay. Nguyên nhân: phép kiểm dựa vào cổng
+# tập giữ kín để dừng trước lượt model đầu, và khi tập giữ kín đổi (mục 425 `DECISIONS.md`) thì cổng
+# không còn chặn app đó. Một phép kiểm không được phép tốn hạn mức chỉ vì một hằng số đổi.
+CAM_MODEL_THAT = "API_AGENT_CAM_MODEL_THAT"
+
+
+def _chan_model_that(ham_query: Any) -> None:
+    """Từ chối gọi `query` thật của SDK khi đang chạy dưới pytest.
+
+    Hàm giả mà phép kiểm vá vào `claude_agent_sdk.query` thì đi qua, vì nó không thuộc module của
+    SDK. Chỉ hàm thật mới gửi request tới model.
+    """
+    if os.environ.get(CAM_MODEL_THAT) != "1":
+        return
+    if str(getattr(ham_query, "__module__", "")).startswith("claude_agent_sdk"):
+        raise RuntimeError(
+            f"{CAM_MODEL_THAT}=1: tien trinh nay chay duoi pytest va khong duoc goi model that. "
+            "Mot phep kiem da di toi backend agent_sdk that, nghia la cong chan no da khong chan."
+        )
+
+
 class AgentSdkBackend:
     def __init__(
         self,
@@ -681,6 +705,7 @@ class AgentSdkBackend:
     ) -> list[Any]:
         from claude_agent_sdk import ClaudeAgentOptions, create_sdk_mcp_server, query
 
+        _chan_model_that(query)
         tools, counter = _sdk_tools(registry, budget)
         self._tool_counter = counter
         server = create_sdk_mcp_server(name=SERVER_NAME, tools=tools)

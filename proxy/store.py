@@ -77,6 +77,16 @@ CREATE TABLE IF NOT EXISTS ket_cuc (
 
 CREATE INDEX IF NOT EXISTS idx_ket_cuc_request ON ket_cuc(request_id);
 
+-- **Request rơi vào rào chắn phá huỷ.** Thêm 29/11/2026, `proxy/pha_huy.py`. Bảng riêng vì cùng
+-- lý do với `ket_cuc`: `CREATE TABLE IF NOT EXISTS` cộng được vào kho cũ. `quyet_dinh` là
+-- `ghi_nhan`, `chan`, hoặc `cho_qua_tu_tao`.
+CREATE TABLE IF NOT EXISTS pha_huy (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id INTEGER NOT NULL REFERENCES requests(id),
+    ly_do      TEXT    NOT NULL,
+    quyet_dinh TEXT    NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_responses_request ON responses(request_id);
 CREATE INDEX IF NOT EXISTS idx_requests_source   ON requests(source);
 CREATE INDEX IF NOT EXISTS idx_requests_tier     ON requests(tier);
@@ -257,6 +267,75 @@ class EvidenceStore:
             return _row_id(cur.lastrowid, "ket_cuc")
 
     # tra cứu
+
+    def record_pha_huy(self, *, request_id: int, ly_do: str, quyet_dinh: str) -> int:
+        """Ghi một request đã rơi vào rào chắn phá huỷ, kèm quyết định của rào chắn."""
+        with self._khoa:
+            cur = self._conn.execute(
+                "INSERT INTO pha_huy (request_id, ly_do, quyet_dinh) VALUES (?,?,?)",
+                (request_id, ly_do, quyet_dinh),
+            )
+            self._conn.commit()
+            return _row_id(cur.lastrowid, "pha_huy")
+
+    def pha_huy_rows(self) -> list[tuple[int, str, str]]:
+        """`(request_id, ly_do, quyet_dinh)` theo thứ tự ghi."""
+        with self._khoa:
+            rows = self._conn.execute(
+                "SELECT request_id, ly_do, quyet_dinh FROM pha_huy ORDER BY id"
+            ).fetchall()
+        return [(int(a), str(b), str(c)) for a, b, c in rows]
+
+    def than_ghi_thanh_cong(self) -> list[bytes | None]:
+        """Thân request và response của mọi lần ghi thành công tới mục tiêu.
+
+        Nguồn của ngoại lệ "đối tượng do chính lần chạy tạo" trong `proxy/pha_huy.py`. Bỏ nguồn
+        `infra`, vì đăng nhập của harness không tạo đối tượng nào.
+        """
+        with self._khoa:
+            rows = self._conn.execute(
+                "SELECT r.body, s.body FROM requests r JOIN responses s ON s.request_id = r.id "
+                "WHERE r.method IN ('POST', 'PUT', 'PATCH') AND r.blocked = 0 "
+                "AND r.tier = 'target' AND r.source != 'infra' "
+                "AND s.status BETWEEN 200 AND 299"
+            ).fetchall()
+        ra: list[bytes | None] = []
+        for a, b in rows:
+            ra += [a, b]
+        return ra
+
+    def tac_dung_phu(self) -> list[dict[str, Any]]:
+        """Sổ tác dụng phụ: mỗi request có thể đã đổi dữ liệu của mục tiêu, kèm số thứ tự.
+
+        Gồm (1) mọi request ghi `POST`, `PUT`, `PATCH`, `DELETE` tới mục tiêu được nhận với mã 2xx,
+        và (2) mọi request rơi vào rào chắn phá huỷ mà không bị chặn, kể cả `GET`, ví dụ
+        `GET /createdb` của VAmPI. Bỏ nguồn `infra`. Người học chốt 29/11/2026, mục 407: không tự
+        dọn, chỉ ghi nhận thành danh sách có bằng chứng tương ứng.
+        """
+        with self._khoa:
+            rows = self._conn.execute(
+                "SELECT r.id, r.method, r.path, s.status, COALESCE(r.identity, 'anonymous'), "
+                "r.source, p.ly_do FROM requests r "
+                "JOIN responses s ON s.request_id = r.id "
+                "LEFT JOIN pha_huy p ON p.request_id = r.id "
+                "WHERE r.tier = 'target' AND r.source != 'infra' AND r.blocked = 0 AND ("
+                "  (r.method IN ('POST', 'PUT', 'PATCH', 'DELETE') "
+                "   AND s.status BETWEEN 200 AND 299) "
+                "  OR p.request_id IS NOT NULL) "
+                "ORDER BY r.id"
+            ).fetchall()
+        return [
+            {
+                "request_id": int(rid),
+                "method": str(m),
+                "path": str(pth),
+                "status": int(st),
+                "identity": str(dt),
+                "source": str(src),
+                "pha_huy": (str(ld) if ld is not None else None),
+            }
+            for rid, m, pth, st, dt, src, ld in rows
+        ]
 
     def ket_cuc_cua(self, request_id: int) -> KetCucRow | None:
         """Kết cục đã ghi của một request, `None` khi request đó có response bình thường."""

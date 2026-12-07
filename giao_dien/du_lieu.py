@@ -510,6 +510,38 @@ class KhoBangChung:
             for m, pth, n, dt in rows
         ]
 
+    def bang_chung_tac_dung_phu(self) -> dict[tuple[str, str], list[tuple[int, str | None]]]:
+        """`(method, path)` sang danh sách `(request_id, lý do phá huỷ)` của sổ tác dụng phụ.
+
+        Cùng tiêu chí với `proxy.store.EvidenceStore.tac_dung_phu`, mục 407 `DECISIONS.md`: request
+        ghi 2xx, cộng request rơi vào rào chắn phá huỷ mà không bị chặn, kể cả `GET`. Kho cũ không
+        có bảng `pha_huy` thì chỉ còn phần request ghi.
+        """
+        if self._conn is None:
+            return {}
+        try:
+            co_bang = self._conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pha_huy'"
+            ).fetchone()
+            join = "LEFT JOIN pha_huy p ON p.request_id = r.id" if co_bang else ""
+            ly_do = "p.ly_do" if co_bang else "NULL"
+            them = "OR p.request_id IS NOT NULL" if co_bang else ""
+            rows = self._conn.execute(
+                f"SELECT r.id, r.method, r.path, {ly_do} FROM requests r "
+                f"JOIN responses s ON s.request_id = r.id {join} "
+                "WHERE r.source != 'infra' AND r.tier = 'target' AND r.blocked = 0 AND ("
+                "(r.method IN ('POST', 'PUT', 'PATCH', 'DELETE') AND s.status BETWEEN 200 AND 299) "
+                f"{them}) ORDER BY r.id"
+            ).fetchall()
+        except sqlite3.Error:
+            return {}
+        ra: dict[tuple[str, str], list[tuple[int, str | None]]] = {}
+        for rid, m, pth, ld in rows:
+            ra.setdefault((str(m), str(pth)), []).append(
+                (int(rid), None if ld is None else str(ld))
+            )
+        return ra
+
     def url_dau_tien(self) -> str:
         """URL của request **đã gửi** tới mục tiêu đầu tiên. Rỗng nếu chưa có."""
         if self._conn is None:

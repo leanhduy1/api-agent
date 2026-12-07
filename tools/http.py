@@ -351,6 +351,16 @@ class HttpClient:
         except Exception:
             self._so_lan_gui_hong += 1
             raise
+        finally:
+            # **Không giữ cookie giữa hai lần gửi.** httpx mặc định giữ một hũ cookie cho cả
+            # client, tức cho **mọi** danh tính. Đo ngày 02/12/2026 trên DVAPI: đăng nhập trả
+            # `Set-Cookie: auth=<token>`, và mọi request sau đó, kể cả request mang danh tính khác
+            # hay ẩn danh, đều gửi kèm cookie ấy. Proxy ghi request ẩn danh thành `unknown`, cửa
+            # gác từ chối `unknown` trong cặp đối chứng, và endpoint nào đọc cookie thì request
+            # "ẩn danh" thực ra đã đăng nhập. Agent muốn gửi cookie thì đặt header `Cookie` tường
+            # minh. Strix cũng không giữ cookie ngầm: mỗi request dựng từ header agent khai,
+            # `vendor/strix/strix/tools/proxy/tools.py:382` và `caido_api.py:312`.
+            self._client.cookies.clear()
         self._so_lan_gui += 1
         return ra
 

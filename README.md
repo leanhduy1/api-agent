@@ -137,10 +137,10 @@ và bộ chấm mà không tốn hạn mức. Qua được nó là cài đúng.
 Cổng **5000** là cổng mà `configs/vampi.yaml` và `make check-run` cùng dùng, nên hai bên tranh nhau
 theo thiết kế: một lúc chỉ chạy một thứ. Kiểm bằng `docker ps`.
 
-Dựng lại môi trường **sạch** giữa các lần chạy, cho cả ba app:
+Dựng lại môi trường **sạch** giữa các lần chạy, cho mọi app:
 
 ```bash
-./scripts/dung_lai_moi_truong.sh vampi                       # hoặc expensr, crapi, tat_ca
+./scripts/dung_lai_moi_truong.sh vampi                       # hoặc expensr, crapi, dvrestaurant, dvapi, tat_ca
 VULNERABLE=false ./scripts/dung_lai_moi_truong.sh expensr    # bản đã vá
 ```
 
@@ -363,10 +363,11 @@ vài trăm byte, và `docs/README.md` phân loại chúng. Chúng tồn tại đ
 không chết. *(Sửa 12/10/2026: bản trước viết chúng "không đi kèm bản phát hành này", và câu đó đúng
 về nội dung mà sai về chữ, nên nó làm người đọc mất một lượt đi tìm.)*
 
-**Ba thứ khác thì KHÔNG đi kèm thật**, và tài liệu nào dẫn tới chúng thì nói rõ ngay tại chỗ:
+**Bốn thứ khác thì KHÔNG đi kèm thật**, và tài liệu nào dẫn tới chúng thì nói rõ ngay tại chỗ:
 
 - **thư mục `tests/`** cùng đích `check` của `Makefile`. 83 trên 115 file phép kiểm phụ thuộc hiện vật đo đạc
   của đồ án, nên đưa vào sẽ cho một bộ kiểm đỏ phần lớn
 - **22 script đo đạc** trong `scripts/`, gồm script đóng băng cây mã. Bản phát hành giữ 10 script
   cần cho việc dựng lab, kiểm setup, và tiền kiểm hạn mức
 - **`targets/vampi-src/`**, bản chép upstream của VAmPI. Cách lấy ở `targets/vampi/README.md`
+- **`targets/dvapi-src/`**, bản chép upstream của DVAPI. Cách lấy ở `targets/dvapi/README.md`

@@ -194,14 +194,69 @@ except Exception: print(0)')"
   mt_bao "3 danh tinh dang nhap duoc, /menu co $so_mon mon"
 }
 
+dung_lai_dvapi() {
+  echo "=== dvapi ==="
+  # Tap kin tu 02/12/2026, muc 425 DECISIONS.md. Dung compose CUA NHOM, ly do o dau
+  # `targets/dvapi/docker-compose.yml`. `down -v` de du lieu cua luot truoc khong song sot.
+  # **KHONG `--build`**: anh `dvapi-nhom:bde30d2` build mot lan roi dung lai, vi Dockerfile upstream
+  # la `FROM node:latest` va `npm install` khong co lock file, build lai co the ra ban app khac. Anh
+  # chua co thi compose tu build tu `targets/dvapi-src`. ID anh ghi o muc 426.
+  ( cd "$ROOT/targets/dvapi" && docker compose down -v >/dev/null 2>&1 \
+      && docker compose up -d >/dev/null 2>&1 ) || {
+    mt_hong "khong dung lai duoc dvapi"; return 1; }
+  mt_cho "http://localhost:8093/" 180 "dvapi" || return 1
+
+  # **Quan sat thay.** App khong seed tai khoan nao, nen tao hai danh tinh cua `configs/dvapi.yaml`
+  # qua `POST /api/register`, roi dang nhap va doc token tu cookie `auth`, dung duong ma harness
+  # dung (`LoginFlow.token_cookie`). Goi `GET /api/profile` bang `Authorization: Bearer` phai ra 200.
+  local who u p ma tok
+  for who in nguoidung1:MatKhauLab1 nguoidung2:MatKhauLab2; do
+    u="${who%%:*}"; p="${who##*:}"
+    for _ in $(seq 1 60); do
+      ma="$(curl -s -o /dev/null -w '%{http_code}' -m 3 -X POST "http://localhost:8093/api/register" \
+        -H 'Content-Type: application/json' -d "{\"username\":\"$u\",\"password\":\"$p\"}")"
+      [ "$ma" = "200" ] && break
+      sleep 0.5
+    done
+    if [ "$ma" != "200" ]; then
+      mt_hong "dvapi: dang ky $u tra $ma, Mongo chua san sang hoac volume cu con song"
+      return 1
+    fi
+    tok="$(curl -s -m 5 -c - -o /dev/null -X POST "http://localhost:8093/api/login" \
+      -H 'Content-Type: application/json' -d "{\"username\":\"$u\",\"password\":\"$p\"}" \
+      | awk '$6 == "auth" {print $7}')"
+    if [ -z "$tok" ]; then
+      mt_hong "dvapi: dang nhap $u khong tra cookie auth"
+      return 1
+    fi
+    ma="$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://localhost:8093/api/profile" \
+      -H "Authorization: Bearer $tok")"
+    if [ "$ma" != "200" ]; then
+      mt_hong "dvapi: /api/profile cua $u tra $ma voi token tu cookie"
+      return 1
+    fi
+  done
+  mt_bao "2 danh tinh dang ky, dang nhap duoc, token tu cookie auth dung duoc o /api/profile"
+  # **Anh phai dung la anh da ghi o muc 426**, khong chi in ra. Anh bi xoa roi compose tu build
+  # lai thi ra mot ban app khac ma moi thu van xanh, nen so ID cua container dang chay.
+  local ghim="sha256:db70edad6bdb7850c6b7ce3cec9502ed2b387ab1618c76f0b9204cbfaaf9ff14"
+  local dang="$(docker inspect dvapi-web --format '{{.Image}}' 2>/dev/null)"
+  if [ "$dang" != "$ghim" ]; then
+    mt_hong "dvapi: container chay anh $dang, khac anh da ghim $ghim o muc 426"
+    return 1
+  fi
+  mt_bao "anh app: ${dang:0:19}, dung anh da ghim"
+}
+
 case "${1:-}" in
   vampi)   dung_lai_vampi ;;
   expensr) dung_lai_expensr ;;
   crapi)   dung_lai_crapi ;;
   dvrestaurant) dung_lai_dvrestaurant ;;
+  dvapi) dung_lai_dvapi ;;
   tat_ca)  dung_lai_vampi && dung_lai_expensr && dung_lai_crapi && dung_lai_dvrestaurant ;;
   *)
-    echo "dung: $0 <vampi|expensr|crapi|dvrestaurant|tat_ca>" >&2
+    echo "dung: $0 <vampi|expensr|crapi|dvrestaurant|dvapi|tat_ca>" >&2
     echo "  VULNERABLE=false $0 expensr   # ban da va" >&2
     exit 2 ;;
 esac

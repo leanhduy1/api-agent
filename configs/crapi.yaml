@@ -31,7 +31,11 @@ frameworks: [spring_boot, django_drf, go_gorilla]
 # thấy cảnh báo, còn `full` thì thấy, nên hiệu số giữa hai cấu hình cộng thêm một đoạn prompt mà
 # `prompts/configs/*.json` không khai và golden file không bắt được. Đổi một phép đo chính xác lấy
 # một run gọn gàng là đổi sai chiều. Xem mục 34 `docs/DIVERGENCE.md`.
-max_turns: 300
+max_turns: 400
+
+# Rào chắn phá huỷ chỉ GHI NHẬN, không chặn, vì đây là lab của nhóm và một số dòng đáp án chính là
+# thao tác phá huỷ. Mặc định của công cụ khi không khai là `chan`. Mục 407 `DECISIONS.md`.
+pha_huy: ghi_nhan
 
 
 # Mã trạng thái nào thì làm mới token rồi gửi lại. Mặc định là `[401]`. crAPI đặt **rỗng**, tức
@@ -74,14 +78,30 @@ identities:
     user1:
       username: adam007@example.com
       password: adam007!123
+      vai: user
     user2:
       username: pogba006@example.com
       password: pogba006!123
+      vai: user
     # Vai `ROLE_USER`, khác hai cái trên, để thấy ranh giới giữa hai vai thường.
     user3:
       username: test@example.com
       password: Test!123
+      vai: user
     # Vai `ROLE_ADMIN`, để thử BFLA.
     admin:
       username: admin@example.com
       password: Admin!123
+      vai: admin
+
+# Mạng docker của lab để gắn bộ thu SSRF, chỉ dùng khi cấu hình prompt bật `xac_nhan_b`.
+# Mục 420 `DECISIONS.md`, xem `agent/bo_thu.py`.
+bo_thu_mang: [docker_default]
+
+# Trần lượt nâng từ 300 lên 400 ngày 02/12/2026, mục 427: lượt thử `full_v23` trên crAPI dùng 286 trên
+# 300, và chạm trần là một phép đo bị cắt. Năm app cùng trần để so được.
+#
+# Request bậc tham khảo (host công khai, chỉ GET) chứa một trong các từ hay cụm từ này thì proxy chặn,
+# để agent không mở được repo upstream hay writeup của chính lab. So theo từ, `proxy/addon.chuan_hoa_tu`.
+# Mục 426, người học chốt 02/12/2026.
+tham_khao_cam: ["crapi", "completely ridiculous api"]

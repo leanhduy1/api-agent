@@ -1,0 +1,23 @@
+# Ba danh tính của VAmPI cho Schemathesis, đúng ba danh tính mà agent nhận ở `configs/vampi.yaml`.
+# Định dạng Web Fuzzing Commons, nạp bằng `schemathesis run --auth-wfc`. Đây là credential của lab.
+authTemplate:
+  loginEndpointAuth:
+    verb: POST
+    endpoint: /users/v1/login
+    contentType: application/json
+    token:
+      extractFrom: body
+      extractSelector: /auth_token
+      sendIn: header
+      sendName: Authorization
+      sendTemplate: "Bearer {token}"
+auth:
+  - name: admin
+    loginEndpointAuth:
+      payloadRaw: '{"username": "admin", "password": "pass1"}'
+  - name: user1
+    loginEndpointAuth:
+      payloadRaw: '{"username": "name1", "password": "pass1"}'
+  - name: user2
+    loginEndpointAuth:
+      payloadRaw: '{"username": "name2", "password": "pass2"}'

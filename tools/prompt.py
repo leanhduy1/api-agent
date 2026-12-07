@@ -139,6 +139,37 @@ class PromptConfig:
     # trận C: run có gửi đoạn lặp trúng `vampi-07` 10 trên 11, run không gửi trúng 2 trên 7,
     # Fisher một phía p = 0,0128.
     cua_chot_truong_khong_tran: bool = False
+    # Điều kiện chặn thứ **sáu** và **bảy**, mục 413 `DECISIONS.md`: token JWT mà run chưa thử
+    # chữ ký lần nào, và thao tác ghi hay xoá mới thử ở đúng một trạng thái enum của đối tượng.
+    # Tắt mặc định, cùng lý do với cờ trên. Xem `agent/cua_chot.py` và `tools/trang_thai.py`.
+    cua_chot_chu_ky_jwt: bool = False
+    cua_chot_trang_thai: bool = False
+    # Điều kiện chặn thứ **tám**, mục 414: đường dẫn ngoài đặc tả chưa thử. Tắt mặc định.
+    cua_chot_ngoai_dac_ta: bool = False
+    # Hệ số nhân trần request, mục 415. Mặc định 1 nên mọi cấu hình cũ giữ nguyên trần. Trần vẫn
+    # là hàm của đặc tả, `max(300k, 20k nhân số operation)`, chỉ thêm một hằng số của cấu hình.
+    he_so_ngan_sach: int = 1
+    # Luật B của mục 420 `DECISIONS.md`: cửa gác đòi `phan_quyet` đạt một hình dạng bằng chứng mà
+    # `tools/xac_nhan.py` xác nhận được, cộng các trường và nhãn của mục 421. Tắt mặc định, nên mọi
+    # cấu hình cũ giữ nguyên hành vi cửa gác và chữ ký tool `submit_finding`.
+    xac_nhan_b: bool = False
+    # Hai cờ của ô "AI trần", mục 424 ý 3b `DECISIONS.md`, người học chốt 02/12/2026. Bật mặc định,
+    # nên mọi cấu hình cũ giữ nguyên hành vi. `cua_gac=False`: `tools/finding.py` bỏ năm cửa nhận
+    # thức của `phan_quyet` (cặp đối chứng, khác biệt đo được trên phương thức ghi, cửa 404, căn cứ
+    # đo được, luật B), chỉ giữ phần kiểm cấu trúc (khoá operation, id bằng chứng có thật, tham số
+    # có thật). **Giữ cả** các phép kiểm chất lượng của một cặp đối chứng khi agent **tự nộp** cặp
+    # đó (`_check_evidence`: hai bên khác danh tính, không `unknown`, cùng operation, cùng thân và
+    # header), vì cặp sai hình dạng thì không còn là cặp đối chứng và bảng phụ đọc sai nó. Ô AI
+    # trần vẫn nộp được `phan_quyet` mà không kèm cặp nào. `cua_chot=False`: không gắn hook `Stop`
+    # của `agent/cua_chot.py`, agent gốc dừng lúc nó muốn. Bộ xác nhận máy vẫn chạy khi
+    # `xac_nhan_b` bật, để mức xác nhận vẫn được ghi lại.
+    cua_gac: bool = True
+    cua_chot: bool = True
+    # Cấu hình mà các cờ harness được chép từ đó, mục 424. Ô so sánh (tri thức tối giản, AI trần)
+    # phải chạy cùng harness với nhánh sản phẩm cuối, mà nhánh cuối còn đổi được, nên chúng khai
+    # tên nhánh ở **một** chỗ và `tests/test_cau_hinh_so_sanh.py` đòi tên đó là nhánh `full_v*`
+    # mới nhất. Người học dặn 02/12/2026: "Đừng chốt ghi sẵn full_v23 lỡ đâu còn nữa".
+    harness_tu: str | None = None
     # Bảng **ghi đè bảng chuyên gia** của `prompts/experts.json`, dạng `(tên, mô tả, skill)`. Rỗng
     # là trạng thái của mọi cấu hình có trước 10/11/2026, nên `full` và 12 ô `no_*` không đổi một
     # byte. Tên đã có thì **thay** tập skill của nó, tên mới thì **thêm** một chuyên gia, xếp sau
@@ -168,6 +199,7 @@ def load_config(name: str) -> PromptConfig:
         co = ", ".join(config_names()) or "không có cấu hình nào"
         raise PromptError(f"không có cấu hình prompt tên {name!r}. Đang có: {co}")
     raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = _ke_thua_harness(name, raw)
     blocks = raw.get("blocks")
     if not isinstance(blocks, list) or not blocks:
         # Sai chính tả khoá `blocks` thì prompt render ra rỗng, run vẫn chạy trót lọt và
@@ -204,11 +236,41 @@ def load_config(name: str) -> PromptConfig:
             f"cấu hình {name!r} khai `cua_chot_dem_rieng_chuyen_gia` là "
             f"{type(khai_dem_rieng_cg).__name__}. Trường này chỉ nhận true hoặc false"
         )
+    khai_xn_b = raw.get("xac_nhan_b", False)
+    if not isinstance(khai_xn_b, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `xac_nhan_b` là {type(khai_xn_b).__name__}. Trường này chỉ "
+            f"nhận true hoặc false"
+        )
     khai_tkt = raw.get("cua_chot_truong_khong_tran", False)
     if not isinstance(khai_tkt, bool):
         raise PromptError(
             f"cấu hình {name!r} khai `cua_chot_truong_khong_tran` là "
             f"{type(khai_tkt).__name__}. Trường này chỉ nhận true hoặc false"
+        )
+    khai_jwt = raw.get("cua_chot_chu_ky_jwt", False)
+    if not isinstance(khai_jwt, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_chu_ky_jwt` là "
+            f"{type(khai_jwt).__name__}. Trường này chỉ nhận true hoặc false"
+        )
+    khai_tt = raw.get("cua_chot_trang_thai", False)
+    if not isinstance(khai_tt, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_trang_thai` là "
+            f"{type(khai_tt).__name__}. Trường này chỉ nhận true hoặc false"
+        )
+    khai_nd = raw.get("cua_chot_ngoai_dac_ta", False)
+    if not isinstance(khai_nd, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `cua_chot_ngoai_dac_ta` là "
+            f"{type(khai_nd).__name__}. Trường này chỉ nhận true hoặc false"
+        )
+    he_so = raw.get("he_so_ngan_sach", 1)
+    if isinstance(he_so, bool) or not isinstance(he_so, int) or he_so < 1:
+        raise PromptError(
+            f"cấu hình {name!r} khai `he_so_ngan_sach` là {he_so!r}. Trường này nhận một số nguyên "
+            "từ 1 trở lên"
         )
     khai_cua_chot_so_lan = raw.get("cua_chot_so_lan", 1)
     if not isinstance(khai_cua_chot_so_lan, int) or isinstance(khai_cua_chot_so_lan, bool):
@@ -271,8 +333,66 @@ def load_config(name: str) -> PromptConfig:
         cua_chot_lop_im_lang=khai_lop_im_lang,
         cua_chot_dem_rieng_chuyen_gia=khai_dem_rieng_cg,
         cua_chot_truong_khong_tran=khai_tkt,
+        cua_chot_chu_ky_jwt=khai_jwt,
+        cua_chot_trang_thai=khai_tt,
+        cua_chot_ngoai_dac_ta=khai_nd,
+        he_so_ngan_sach=he_so,
+        xac_nhan_b=khai_xn_b,
         chuyen_gia_ghi_de=ghi_de,
+        cua_gac=_co_bool(name, raw, "cua_gac", True),
+        cua_chot=_co_bool(name, raw, "cua_chot", True),
+        harness_tu=str(raw["harness_tu"]) if raw.get("harness_tu") is not None else None,
     )
+
+
+# Khoá harness chép từ nhánh gốc khi cấu hình khai `harness_tu`. Không gồm `blocks`, `skills`,
+# `thay_skill`, `frameworks`, `chuyen_gia_ghi_de`: đó là **tri thức**, đúng biến mà ô so sánh đổi.
+KHOA_HARNESS = (
+    "tool_them",
+    "cua_chot_oracle",
+    "cua_chot_so_lan",
+    "cua_chot_lop_im_lang",
+    "cua_chot_dem_rieng_chuyen_gia",
+    "cua_chot_truong_khong_tran",
+    "cua_chot_chu_ky_jwt",
+    "cua_chot_trang_thai",
+    "cua_chot_ngoai_dac_ta",
+    "he_so_ngan_sach",
+    "xac_nhan_b",
+)
+
+
+def _ke_thua_harness(name: str, raw: dict[str, Any]) -> dict[str, Any]:
+    """Chép các khoá `KHOA_HARNESS` từ cấu hình `harness_tu`, trừ khoá mà cấu hình này tự khai."""
+    goc_ten = raw.get("harness_tu")
+    if goc_ten is None:
+        return raw
+    goc_path = CONFIGS_DIR / f"{goc_ten}.json"
+    if not isinstance(goc_ten, str) or not goc_path.exists():
+        raise PromptError(
+            f"cấu hình {name!r} khai `harness_tu` = {goc_ten!r}, không có cấu hình đó"
+        )
+    goc = json.loads(goc_path.read_text(encoding="utf-8"))
+    if goc.get("harness_tu") is not None:
+        raise PromptError(
+            f"cấu hình {name!r} kế thừa {goc_ten!r}, mà {goc_ten!r} cũng kế thừa. Chỉ một tầng, "
+            "để đọc một file là biết harness của nó"
+        )
+    ra = dict(raw)
+    for k in KHOA_HARNESS:
+        if k in goc and k not in raw:
+            ra[k] = goc[k]
+    return ra
+
+
+def _co_bool(name: str, raw: dict[str, Any], khoa: str, mac_dinh: bool) -> bool:
+    gia_tri = raw.get(khoa, mac_dinh)
+    if not isinstance(gia_tri, bool):
+        raise PromptError(
+            f"cấu hình {name!r} khai `{khoa}` là {type(gia_tri).__name__}. Trường này chỉ nhận "
+            "true hoặc false"
+        )
+    return gia_tri
 
 
 def _doc_chuyen_gia_ghi_de(

@@ -11,7 +11,7 @@
     "`chua_dat_duoc` nghĩa là phép kiểm **chưa bao giờ qua** và đó là sự thật đã biết, khác hẳn `van_tay: null` nghĩa là chưa ai chạy. Mục mang nhãn này không làm `make check` đỏ, nhưng nó phải nêu lý do, và `docs/CONFORMANCE.md` không được tuyên bố Qua cho mục nó phục vụ."
   ],
   "check-proxy": {
-    "chay_luc": "2026-11-16T01:01:40+07:00",
+    "chay_luc": "2026-12-05T20:29:25+07:00",
     "ket_qua": "Tat ca deu qua.",
     "lenh": "make check-proxy",
     "theo_doi": [
@@ -23,10 +23,10 @@
       "tools/http.py",
       "tools/identity.py"
     ],
-    "van_tay": "1b91d7075c8dd8986b0e30b7869703ae3291d8431a5802f9cc4c2a538e3ce510"
+    "van_tay": "c22cae8dd78e67f52bc279c0813d40679e4f4e08341c84e1e018ca90acc72c5a"
   },
   "check-run": {
-    "chay_luc": "2026-11-18T21:44:07+07:00",
+    "chay_luc": "2026-12-05T20:29:36+07:00",
     "ket_qua": "chung minh end-to-end tren muc tieu that chu khong chi bang phep kiem don vi.",
     "lenh": "make check-run",
     "theo_doi": [
@@ -57,10 +57,10 @@
       "tools/registry.py",
       "tools/spec.py"
     ],
-    "van_tay": "e46770c09002bf8871ad33e21fdc39a41604274a21be5bd987c83840df2692e9"
+    "van_tay": "8966c4b28f80d339b68d14e495c3e49b991528d461b2c8f94f584d621c7ac0b4"
   },
   "check-sandbox": {
-    "chay_luc": "2026-10-19T17:03:40+07:00",
+    "chay_luc": "2026-12-03T00:18:03+07:00",
     "ket_qua": "qua 20, truot 0",
     "lenh": "make check-sandbox",
     "theo_doi": [
@@ -75,6 +75,6 @@
       "targets/expensr/openapi3.json",
       "tools/spec.py"
     ],
-    "van_tay": "51f2d04760eb1e418e777ec34b5064a5480c6ba19ae1cc85ec3dd4763452645a"
+    "van_tay": "972c195a6d620525d85cc9293556217cea5030290e8fe905f711204830eb3187"
   }
 }

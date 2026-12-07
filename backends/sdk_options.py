@@ -225,7 +225,32 @@ def _prompt_cho_sdk(prompt: str, duong_dan: str | None) -> str | dict[str, str]:
 # sau sẽ không có trong bảng đếm và lại đọc ra thành "đã bịt", đúng cái bẫy vừa sập với `Bash`. SDK
 # 0.2.161 không có API liệt kê built-in nên đảo chiều cũng phải gõ tay. Cờ tên tool lạ của
 # `scripts/soat_run.py` là thứ đang giữ chỗ này.
-BUILT_IN_CHAN = ("ScheduleWakeup", "Bash", "Read")
+# **Bốn tên cuối thêm 02/12/2026, mục 427, sau hai lượt critic ngữ cảnh sạch.** `WebFetch`
+# và `WebSearch` chạy trong tiến trình Claude Code trên host, **không** đi qua proxy, nên chúng
+# vượt mọi luật của `proxy/policy.py` lẫn khoá `tham_khao_cam`: một lời gọi là đọc được lời giải
+# của lab công khai. `Glob` và `Grep` nhận đường dẫn, và `cwd` của agent cách
+# `targets/<app>/ground_truth.json` ba cấp. Đo trên các run đã có: 0 lời gọi `WebFetch`,
+# `WebSearch`, và mọi lần `Glob` ra ngoài `cwd` đều bị `permission_mode="dontAsk"` từ chối, một
+# lần nhắm vào thư mục memory của phiên Claude Code của người học (`runs/v22-do`). Nên chặn tường
+# minh không đổi kết quả đo nào đã thấy, chỉ bỏ việc dựa vào chế độ quyền. Agent đọc file trong
+# sandbox bằng tool `shell`.
+#
+# **Ba tên cuối thêm cùng đêm sau lượt critic thứ ba.** CLI đi kèm SDK khai `Monitor` với
+# `enablesCodeExecution`, tức chạy lệnh trên host như `Bash`, và nó là tool hoãn nạp nên gọi được
+# qua `ToolSearch`. `CronCreate`, `RemoteTrigger` cùng họ hẹn giờ với `ScheduleWakeup`. Cả ba: 0 lời
+# gọi trong mọi run đã có, nên chặn không đổi số đo nào đã thấy.
+BUILT_IN_CHAN = (
+    "ScheduleWakeup",
+    "Bash",
+    "Read",
+    "WebFetch",
+    "WebSearch",
+    "Glob",
+    "Grep",
+    "Monitor",
+    "CronCreate",
+    "RemoteTrigger",
+)
 
 
 def build_options(

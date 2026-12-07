@@ -44,7 +44,11 @@ frameworks: [spring_boot]
 # thấy cảnh báo, còn `full` thì thấy, nên hiệu số giữa hai cấu hình cộng thêm một đoạn prompt mà
 # `prompts/configs/*.json` không khai và golden file không bắt được. Đổi một phép đo chính xác lấy
 # một run gọn gàng là đổi sai chiều. Xem mục 34 `docs/DIVERGENCE.md`.
-max_turns: 300
+max_turns: 400
+
+# Rào chắn phá huỷ chỉ GHI NHẬN, không chặn, vì đây là lab của nhóm và một số dòng đáp án chính là
+# thao tác phá huỷ. Mặc định của công cụ khi không khai là `chan`. Mục 407 `DECISIONS.md`.
+pha_huy: ghi_nhan
 
 
 # Ba danh tính seed sẵn, xem `targets/expensr/README.md`. Credential của lab.
@@ -64,10 +68,21 @@ identities:
     user1:
       username: alice@expensr.test
       password: Password123!
+      vai: employee
     user2:
       username: bob@expensr.test
       password: Password123!
+      vai: employee
     # Vai `FINANCE`, để thử BFLA.
     finance:
       username: carol@expensr.test
       password: Password123!
+      vai: finance
+
+# Trần lượt nâng từ 300 lên 400 ngày 02/12/2026, mục 427: lượt thử `full_v23` trên crAPI dùng 286 trên
+# 300, và chạm trần là một phép đo bị cắt. Năm app cùng trần để so được.
+#
+# Request bậc tham khảo (host công khai, chỉ GET) chứa một trong các từ hay cụm từ này thì proxy chặn,
+# để agent không mở được repo upstream hay writeup của chính lab. So theo từ, `proxy/addon.chuan_hoa_tu`.
+# Mục 426, người học chốt 02/12/2026.
+tham_khao_cam: ["expensr"]

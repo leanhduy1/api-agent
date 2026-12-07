@@ -25,12 +25,22 @@ import re
 import shlex
 import threading
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from proxy.policy import TIER_TARGET, UNKNOWN
 from proxy.store import EvidenceStore, Headers, RequestRow
+from tools.goi_y_lop import goi_y
 from tools.spec import Spec
+from tools.xac_nhan import (
+    CHI_MO_HINH,
+    MAY_XAC_NHAN,
+    MAY_XAC_NHAN_SU_KIEN,
+    BoiCanh,
+    KetQua,
+    xac_nhan,
+)
 
 # Từ vựng đóng, bám OWASP API Security Top 10 2023 cộng injection. Đóng là có chủ ý: bộ
 # chấm join finding với ground truth trên khoá (vuln_class, operation_key), mà join thì
@@ -256,6 +266,9 @@ LOP_CAN_BANG_CHUNG_DO_DUOC = frozenset(
 # Dấu hiệu sai: một run cho `lap_lai_dem_duoc` trên một finding mà `differential` của nó không có
 # chữ số nào. Lúc đó ngưỡng đang nhận một thứ không phải phép lặp.
 NGUONG_LAP_LAI = 5
+# Mã của một bộ giới hạn, cho `_cho_co_gioi_han`. 503 vì một phiên bản endpoint có giới hạn trả
+# đúng mã đó khi vượt số lần thử, đo ở `runs/v22d-do` lần 2 của một lab, mục 418.
+MA_GIOI_HAN = frozenset({429, 503})
 
 # Nhãn `source` của request hạ tầng, tức đăng nhập và làm mới token do chính harness gửi.
 #
@@ -280,7 +293,36 @@ LOP_SHADOW_PARAM = frozenset({"BOPLA"})
 # mới vào chỉ số đánh giá khả năng phát hiện tự động**. Nên đây là một trường bắt buộc,
 # không phải một đoạn văn, và bộ chấm lọc theo nó.
 VERDICTS = ("phan_quyet", "de_xuat")
+
+
+# Giá trị đóng của `ly_do_de_xuat`, nhánh `full_v23`, mục 421 ý 2b. Bốn trường hợp được phép để
+# `de_xuat` của ý 1a, cộng `bo_kiem_khong_do_duoc`: model tin đã có bằng chứng mà cửa gác không đỡ
+# hình dạng đó, mỗi lần xuất hiện là một việc cần làm cho bộ xác nhận.
+LY_DO_DE_XUAT = (
+    "thieu_hieu_ung",
+    "khong_quan_sat_duoc",
+    "nguyen_nhan_mo_ho",
+    "phan_doan_ngu_nghia",
+    "bo_kiem_khong_do_duoc",
+)
+
+# Độ dài tối thiểu của `tien_de`. Một câu nói vai hay trạng thái nào thì ngắn nhất cỡ này.
+DO_DAI_TIEN_DE = 20
+
+# Phép xác nhận mức 1 thay được cặp đối chứng hai danh tính, mục 421 ý 3c. Hai hình dạng không dựng
+# được cặp: thao tác chỉ chạy được một lần (xoá, đọc trước 2xx rồi đọc sau 404), và chiếm tài khoản
+# chạy trọn dưới ẩn danh (đặt mật khẩu không cần mật khẩu cũ, rồi đăng nhập bằng mật khẩu mới).
+PHEP_THAY_CAP = frozenset(
+    {"xoa_doi_tuong_nguoi_khac", "xoa_doi_tuong_khac_vai", "xoa_qua_chuc_nang", "chiem_tai_khoan"}
+)
 VerdictName = Literal["phan_quyet", "de_xuat"]
+LyDoDeXuat = Literal[
+    "thieu_hieu_ung",
+    "khong_quan_sat_duoc",
+    "nguyen_nhan_mo_ho",
+    "phan_doan_ngu_nghia",
+    "bo_kiem_khong_do_duoc",
+]
 
 
 class FindingRejected(Exception):
@@ -357,6 +399,10 @@ class Evidence:
     # thì luật "cặp đối chứng phải khác biệt đo được" chặn luôn lỗ hổng thật.
     hieu_ung_request_id: int | None = None
     hieu_ung_response_id: int | None = None
+    # Lần **đọc trước** thao tác, nhánh `full_v23`, mục 421 ý 3c. Cùng luật hình thức với cặp hiệu
+    # ứng nhưng ngược chiều: phải gửi TRƯỚC request chứng minh.
+    doc_truoc_request_id: int | None = None
+    doc_truoc_response_id: int | None = None
     # Điền bằng code lúc `submit`, model không khai được.
     observed: Observed | None = None
 
@@ -399,7 +445,8 @@ class Finding:
     evidence: Evidence
     control_state: str
     duplicate_of: str | None = None
-    # Đường dẫn **ngoài đặc tả** mà finding này nói về, chỉ dùng cho lớp `INVENTORY`.
+    # Đường dẫn **ngoài đặc tả** mà finding này nói về. Chỉ lớp `INVENTORY` tới 02/12/2026, từ đó
+    # mọi lớp, mục 423 `DECISIONS.md`.
     #
     # Vì sao trường này tồn tại, 05/10/2026, tìm ra bằng pha rà trên 17 run thật. `operation_key`
     # **phải** nằm trong đặc tả, nhưng bằng chứng chính của lớp `INVENTORY` theo
@@ -462,6 +509,18 @@ class Finding:
     ghi_xen_giua: int | None = None
     # Căn cứ của `verdict`, **code tính**, một trong năm hằng `CO_SO_*`. Xem chúng cho lý do.
     co_so_phan_quyet: str = CO_SO_CHI_MOT_RESPONSE
+    # Sáu trường của nhánh `full_v23`, mục 420 và 421. `None` hoặc rỗng ở mọi nhánh khác.
+    # `muc_xac_nhan`, `phep_xac_nhan` do code tính bằng `tools/xac_nhan.py`, model không khai được.
+    muc_xac_nhan: str | None = None
+    phep_xac_nhan: str | None = None
+    tien_de: str | None = None
+    khoa_ky: str | None = None
+    bo_thu_token: str | None = None
+    ly_do_de_xuat: str | None = None
+    # Nhãn do code gắn, mục 421 ý 2c: `ha_sau_tu_choi`, `doi_lop_sau_tu_choi`, `can_cu_du`.
+    nhan: tuple[str, ...] = ()
+    # Câu code nói thêm với model lúc nhận, mục 421 ý 3a và 3b.
+    ghi_chu: str | None = None
 
     @property
     def join_key(self) -> tuple[str, str, str | None]:
@@ -480,8 +539,24 @@ class FindingStore:
         evidence: EvidenceStore,
         spec: Spec | None = None,
         danh_tinh: dict[str, str] | None = None,
+        xac_nhan_b: bool = False,
+        boi_canh: BoiCanh | None = None,
+        cua_gac: bool = True,
     ) -> None:
         self._evidence = evidence
+        # Ô "AI trần" của mục 424 ý 3b. `False` thì năm cửa nhận thức của `phan_quyet` không chặn,
+        # xem `PromptConfig.cua_gac`. Phần kiểm cấu trúc vẫn chạy, vì thiếu nó thì bộ chấm không
+        # join được finding vào đáp án và con số của ô so sánh không đọc được.
+        self._cua_gac = cua_gac
+        # Luật B của mục 420, chỉ bật ở nhánh `full_v23`. Tắt thì mọi đường của file này chạy y như
+        # trước, để `full`, 12 ô gỡ bỏ và các nhánh cũ chạy lại vẫn ra đúng hành vi cũ.
+        self._xac_nhan_b = xac_nhan_b
+        self._boi_canh = boi_canh
+        # Lịch sử lượt bị từ chối, `(lớp, operation, verdict)`, cho nhãn của mục 421 ý 2c. Trước đó
+        # `submit` chỉ `raise` rồi quên, lịch sử chỉ còn trong `tool_calls.jsonl`.
+        # Phần tử thứ tư là `request_id` bằng chứng chính của lượt bị từ chối, để nhãn
+        # `doi_lop_sau_tu_choi` xét **cùng bằng chứng** chứ chỉ cùng operation, siết 02/12/2026.
+        self._tu_choi: list[tuple[str, str, str, int | None]] = []
         self._spec = spec
         # `{tên danh tính: username}`, cho `_doc_duoc_cua_nguoi_khac`. `None` nghĩa là không biết,
         # và lúc đó luật ấy không bắn: chiều an toàn là **không** khen một thứ mình không đo được.
@@ -513,9 +588,24 @@ class FindingStore:
     def all(self) -> list[Finding]:
         return list(self._findings)
 
+    @property
+    def xac_nhan_b(self) -> bool:
+        return self._xac_nhan_b
+
     def submit(self, payload: dict[str, Any]) -> Finding:
         with self._khoa:
-            return self._submit(payload)
+            try:
+                return self._submit(payload)
+            except FindingRejected:
+                self._tu_choi.append(
+                    (
+                        str(payload.get("vuln_class") or ""),
+                        str(payload.get("operation_key") or ""),
+                        str(payload.get("verdict") or ""),
+                        _rid_cua(payload),
+                    )
+                )
+                raise
 
     def _submit(self, payload: dict[str, Any]) -> Finding:
         title = _clean_text(payload, "title")
@@ -528,25 +618,18 @@ class FindingStore:
             raise FindingRejected(
                 f"operation_key {operation_key!r} không có trong đặc tả. "
                 f"Dùng đúng khoá operation mà tool spec trả về. "
-                f"Nếu bạn tìm ra một đường dẫn **không khai trong đặc tả**, tức lớp INVENTORY: "
-                f"đặt `operation_key` là operation **đã khai** mà bạn suy ra nó từ đó, ví dụ cùng "
-                f"đường dẫn khác method, rồi khai đường dẫn thật vào "
-                f"`duong_dan_ngoai_dac_ta`"
+                f"Nếu lỗ hổng nằm trên một đường dẫn **không khai trong đặc tả**, ở bất kỳ lớp "
+                f"nào: đặt `operation_key` là operation **đã khai** gần nhất, ví dụ cùng đường "
+                f"dẫn khác method, rồi khai đường dẫn thật vào `duong_dan_ngoai_dac_ta`"
             )
 
-        # Đường dẫn ngoài đặc tả, chỉ cho lớp `INVENTORY`. Xem `Finding.duong_dan_ngoai_dac_ta`
-        # cho lý do trường này tồn tại.
-        #
-        # Siết theo lớp chứ nhận tuỳ ý: trường này tồn tại vì `INVENTORY` **phải** nói về đường
-        # dẫn ngoài đặc tả. Một lớp khác dùng nó là dấu hiệu finding đó khai sai lớp, và một chỗ
-        # khai tuỳ ý cho mọi lớp sẽ thành chỗ chứa văn xuôi không ai đọc.
+        # Đường dẫn ngoài đặc tả, **mọi lớp** được khai, mục 423 `DECISIONS.md`. Bản trước chỉ nhận
+        # `INVENTORY` với lý do "lớp khác dùng nó là dấu hiệu khai sai lớp", và `runs/v22d-do`
+        # Damn Vulnerable RESTaurant cho thấy lý do đó sai: "đường không khai trả biến môi trường"
+        # nộp dưới `BOPLA`, "đường không khai liệt kê đơn của mọi người" nộp dưới `BFLA`, cả hai bị
+        # ép về `INVENTORY`. Lớp do thứ kẻ tấn công thu được, không do chuyện đường đó có khai hay
+        # không. Hai dòng đáp án trượt ở cả 7 lần v21, v22 vì chỗ này.
         duong_dan_ngoai = payload.get("duong_dan_ngoai_dac_ta")
-        if duong_dan_ngoai is not None and vuln_class != "INVENTORY":
-            raise FindingRejected(
-                f"`duong_dan_ngoai_dac_ta` chỉ dùng cho lớp INVENTORY, finding này khai "
-                f"{vuln_class!r}. Nếu đường dẫn đó thật sự không có trong đặc tả thì lớp đúng là "
-                f"INVENTORY. Nếu nó có trong đặc tả thì đặt `operation_key` cho đúng"
-            )
         duong_dan_ngoai = (
             _clean_text({"x": duong_dan_ngoai}, "x") if duong_dan_ngoai is not None else None
         )
@@ -565,7 +648,7 @@ class FindingStore:
             duong_dan_ngoai=duong_dan_ngoai,
         )
         if duong_dan_ngoai:
-            self._be_mat_da_nop_kiem(duong_dan_ngoai, evidence)
+            self._be_mat_da_nop_kiem(duong_dan_ngoai, evidence, vuln_class)
         chinh_row = self._evidence.get_request(evidence.request_id)
 
         # Header phải **có thật** trong lượt trao đổi đã ghi, không phải một tên model gõ ra. Cùng
@@ -582,7 +665,36 @@ class FindingStore:
             payload.get("parameter"), operation_key, vuln_class, evidence
         )
 
-        if verdict == "phan_quyet" and vuln_class in LOP_CAN_DOI_CHUNG and not evidence.has_control:
+        # Luật B, mục 420: tính mức xác nhận **một lần**, trước các cửa cũ, vì hai hình dạng của mục
+        # 421 ý 3c thay được cặp đối chứng và cửa thiếu đối chứng ngay dưới phải biết chuyện đó.
+        kq_b: KetQua | None = None
+        if self._xac_nhan_b and self._boi_canh is not None:
+            kq_b = xac_nhan(
+                {
+                    "vuln_class": vuln_class,
+                    "parameter": parameter,
+                    "header_lien_quan": header_lien_quan,
+                    "khoa_ky": payload.get("khoa_ky"),
+                    "bo_thu_token": payload.get("bo_thu_token"),
+                    "evidence": {
+                        "request_id": evidence.request_id,
+                        "control_request_id": evidence.control_request_id,
+                        "hieu_ung_request_id": evidence.hieu_ung_request_id,
+                        "doc_truoc_request_id": evidence.doc_truoc_request_id,
+                    },
+                },
+                self._boi_canh,
+            )
+        thay_cap = kq_b is not None and kq_b.phep in PHEP_THAY_CAP
+
+        gac = self._cua_gac
+        if (
+            gac
+            and verdict == "phan_quyet"
+            and vuln_class in LOP_CAN_DOI_CHUNG
+            and not evidence.has_control
+            and not thay_cap
+        ):
             raise FindingRejected(
                 f'{vuln_class} chỉ được khai `verdict="phan_quyet"` khi có cặp đối chứng. '
                 f"Với lớp này thì phép chứng minh chính là khác biệt giữa hai danh tính. "
@@ -621,11 +733,15 @@ class FindingStore:
         # ứng **ở ngay trong response** nên hai response giống nhau là bằng chứng.
         la_ghi = chinh_row is not None and chinh_row.method.upper() in PHUONG_THUC_GHI
         if (
-            verdict == "phan_quyet"
+            gac
+            and verdict == "phan_quyet"
             and vuln_class in LOP_CAN_DOI_CHUNG
             and la_ghi
             and not evidence.co_khac_biet_do_duoc
             and not evidence.co_hieu_ung
+            and not (
+                vuln_class == "BROKEN_AUTH" and self._doan_ma_lap(evidence, chinh_row, parameter)
+            )
         ):
             o = evidence.observed
             raise FindingRejected(
@@ -637,7 +753,15 @@ class FindingStore:
                 f"tính. Một đoạn văn xuôi nói có khác biệt không thay được một khác biệt đo "
                 f"được. Hai đường đi tiếp: nếu lỗ hổng là **ghi** thì gửi thêm một lần **đọc "
                 f"lại** cho thấy trạng thái đã đổi rồi nộp `hieu_ung_request_id` cùng "
-                f'`hieu_ung_response_id`; nếu chưa chứng minh được thì nộp `verdict="de_xuat"`'
+                f"`hieu_ung_response_id`; "
+                + (
+                    f"nếu lỗ hổng là **đoán lặp một mã xác thực** thì trỏ vào hai lần đoán sai "
+                    f"cùng danh tính chỉ khác giá trị `parameter`, sau khi đã gửi ít nhất "
+                    f"{NGUONG_LAP_LAI} giá trị khác nhau mà không lần nào bị chặn; "
+                    if vuln_class == "BROKEN_AUTH"
+                    else ""
+                )
+                + 'nếu chưa chứng minh được thì nộp `verdict="de_xuat"`'
             )
 
         # **Cửa gác 404**, dòng `Q-18` của `docs/SOAT_STRIX.md`.
@@ -671,7 +795,8 @@ class FindingStore:
         # chính xác" chứ "tìm được nhiều lỗ hổng".
         o_404 = evidence.observed
         if (
-            verdict == "phan_quyet"
+            gac
+            and verdict == "phan_quyet"
             and vuln_class in LOP_DOI_THAO_TAC_XAY_RA
             and o_404 is not None
             and o_404.status == 404
@@ -709,7 +834,12 @@ class FindingStore:
         # Gác theo `LOP_CAN_BANG_CHUNG_DO_DUOC`, tức đúng những lớp mà skill của **chính nó** đòi
         # một khác biệt và không nêu ngoại lệ. Xem hằng đó cho bốn dòng tài liệu nó đọc từ.
         du = CO_SO_DO_DUOC_THEO_LOP.get(vuln_class)
-        if verdict == "phan_quyet" and du is not None and co_so not in du:
+        # Từ mục 420, một kết quả **mức 1** của luật B cũng là một căn cứ code đọc được, và chặt
+        # hơn mọi căn cứ trong `du`: nó đo chính khuyết tật chứ chỉ một khác biệt. Không có ngoại lệ
+        # này thì SSRF mù, nơi response hai lần giống nhau và chỉ bộ thu thấy lần gọi, không bao giờ
+        # qua được cửa này. Lượt critic 02/12/2026 dựng được đúng ca đó.
+        muc_1 = kq_b is not None and kq_b.muc == MAY_XAC_NHAN
+        if gac and verdict == "phan_quyet" and du is not None and co_so not in du and not muc_1:
             raise FindingRejected(
                 f'{vuln_class} chỉ được khai `verdict="phan_quyet"` khi có một căn cứ **code đọc '
                 f"được**, và căn cứ của finding này là {co_so!r}, không đủ cho lớp này. Các đường "
@@ -734,6 +864,37 @@ class FindingStore:
                 + '. Chưa có cái nào thì nộp `verdict="de_xuat"`, nó vẫn vào báo cáo'
             )
 
+        # Luật cũ có qua nếu finding này là `phan_quyet` không. Cho nhãn `can_cu_du` của một
+        # `de_xuat`: bản đầu tính nhãn theo luật B một mình, nên dặn "nộp lại với phan_quyet" ở
+        # những ca mà nộp lại thì bị cửa thiếu đối chứng chặn. Lượt critic 02/12/2026.
+        cu_qua = (vuln_class not in LOP_CAN_DOI_CHUNG or evidence.has_control or thay_cap) and (
+            du is None or co_so in du or muc_1
+        )
+        b = self._luat_b(
+            payload, vuln_class, operation_key, verdict, kq_b, cu_qua, evidence.request_id
+        )
+        duplicate_of = self._by_key.get(key)
+        if b and verdict == "de_xuat" and duplicate_of is None:
+            # Mục 421 ý 3b: một `de_xuat` cùng (lớp, operation) với một `phan_quyet` đã có là phần
+            # "tác động mở rộng" của finding đó, không phải finding mới.
+            goc = next(
+                (
+                    f.id
+                    for f in self._findings
+                    if f.verdict == "phan_quyet"
+                    and f.vuln_class == vuln_class
+                    and f.operation_key == operation_key
+                ),
+                None,
+            )
+            if goc is not None:
+                duplicate_of = goc
+                b["ghi_chu"] = (
+                    (b.get("ghi_chu") or "")
+                    + f" Trùng (lớp, operation) với {goc} đã phán quyết, không tính là finding "
+                    f"mới. Phần mở rộng viết vào `description` của {goc}."
+                ).strip()
+
         finding = Finding(
             id=f"F-{uuid.uuid4().hex[:8]}",
             title=title,
@@ -745,32 +906,114 @@ class FindingStore:
             description=description,
             evidence=evidence,
             control_state=control_state,
-            duplicate_of=self._by_key.get(key),
+            duplicate_of=duplicate_of,
             duong_dan_ngoai_dac_ta=duong_dan_ngoai,
             header_lien_quan=header_lien_quan,
             co_so_phan_quyet=co_so,
             ghi_xen_giua=self._dem_ghi_xen_giua(evidence),
+            **b,
         )
         self._findings.append(finding)
         self._by_key.setdefault(key, finding.id)
         if duong_dan_ngoai:
             be_mat = _chuan_hoa_khai(duong_dan_ngoai, _method_cua(self._evidence, evidence))
             if be_mat:
-                self._be_mat_da_nop.setdefault(be_mat, finding.id)
+                self._be_mat_da_nop.setdefault(f"{vuln_class} {be_mat}", finding.id)
         return finding
 
-    def _be_mat_da_nop_kiem(self, duong_dan_ngoai: str, evidence: Evidence) -> None:
-        """Từ chối finding thứ hai về **cùng một bề mặt** ngoài đặc tả. Xem `_be_mat_da_nop`."""
+    def _luat_b(
+        self,
+        payload: dict[str, Any],
+        vuln_class: str,
+        operation_key: str,
+        verdict: str,
+        kq: KetQua | None,
+        cu_qua: bool = True,
+        request_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Luật B của mục 420 cộng ba ý của mục 421, chỉ khi cờ `xac_nhan_b` bật.
+
+        Trả các trường mới của `Finding`, rỗng khi cờ tắt. Ném `FindingRejected` khi một
+        `phan_quyet` không đạt hình dạng nào máy xác nhận được, hay một `de_xuat` thiếu
+        `ly_do_de_xuat`.
+
+        1. `phan_quyet` nhận khi phép mức 1 qua, hoặc phép mức 2 qua **và** có `tien_de`
+        2. `de_xuat` phải mang `ly_do_de_xuat` thuộc tập đóng, mục 421 ý 2b
+        3. Nhãn code gắn, mục 421 ý 2c: `ha_sau_tu_choi` khi một `phan_quyet` cùng (lớp, operation)
+           đã bị từ chối trước đó, `doi_lop_sau_tu_choi` khi một lượt khác lớp trên cùng operation
+           đã bị từ chối, `can_cu_du` khi một `de_xuat` đạt mức xác nhận
+        4. Lời phản hồi của ý 3a khi `can_cu_du`: code **không** tự nâng nhãn
+        """
+        if not self._xac_nhan_b:
+            return {}
+        tien_de = _tuy_chon(payload, "tien_de")
+        # Một câu thật về chỗ này, không phải một chữ. Câu mẫu của code không được chép lại: lời từ
+        # chối cũ đưa sẵn câu đó, nên agent dán lại nguyên văn và trường mất nghĩa.
+        if tien_de is not None and (
+            len(tien_de) < DO_DAI_TIEN_DE or (kq is not None and tien_de == kq.tien_de)
+        ):
+            tien_de = None
+        out: dict[str, Any] = {
+            "tien_de": tien_de,
+            "khoa_ky": _tuy_chon(payload, "khoa_ky"),
+            "bo_thu_token": _tuy_chon(payload, "bo_thu_token"),
+        }
+        muc = kq.muc if kq is not None else CHI_MO_HINH
+        dat = muc == MAY_XAC_NHAN or (muc == MAY_XAC_NHAN_SU_KIEN and bool(tien_de))
+        if self._cua_gac and verdict == "phan_quyet" and not dat:
+            raise FindingRejected(_loi_luat_b(vuln_class, kq, bool(tien_de)))
+        nhan: list[str] = []
+        if verdict == "de_xuat":
+            ly_do = str(payload.get("ly_do_de_xuat") or "").strip()
+            if ly_do not in LY_DO_DE_XUAT and not self._cua_gac:
+                ly_do = ""
+            elif ly_do not in LY_DO_DE_XUAT:
+                raise FindingRejected(
+                    f"`de_xuat` phải mang `ly_do_de_xuat` là một trong {list(LY_DO_DE_XUAT)}. Tác "
+                    f"động nhỏ, chỉ vai cao gọi được, hay điều kiện hẹp không phải lý do để "
+                    f"`de_xuat`, chúng thuộc `severity`"
+                )
+            out["ly_do_de_xuat"] = ly_do or None
+            if any(
+                (lop, op, v) == (vuln_class, operation_key, "phan_quyet")
+                for lop, op, v, _ in self._tu_choi
+            ):
+                nhan.append("ha_sau_tu_choi")
+            if dat and cu_qua:
+                nhan.append("can_cu_du")
+                out["ghi_chu"] = (
+                    "Bằng chứng này đã đạt mức xác nhận của cửa gác. Nếu bạn hạ vì tác động thì "
+                    "tác động thuộc `severity`, muốn đổi thì nộp lại với `phan_quyet`."
+                )
+        # Cùng operation **và cùng request bằng chứng chính**, khác lớp. Bản đầu chỉ xét operation,
+        # và soát `runs/v23-do` cho thấy phần lớn lần nó bắn là lỗ hổng khác trên cùng operation.
+        if any(
+            op == operation_key and lop != vuln_class and rid is not None and rid == request_id
+            for lop, op, _, rid in self._tu_choi
+        ):
+            nhan.append("doi_lop_sau_tu_choi")
+        out["nhan"] = tuple(nhan)
+        if kq is not None and kq.muc != CHI_MO_HINH:
+            out["muc_xac_nhan"], out["phep_xac_nhan"] = kq.muc, kq.phep
+        return out
+
+    def _be_mat_da_nop_kiem(self, duong_dan_ngoai: str, evidence: Evidence, lop: str) -> None:
+        """Từ chối finding thứ hai **cùng lớp** về cùng một bề mặt ngoài đặc tả.
+
+        Khoá theo `(lớp, bề mặt)` từ mục 423: một đường không khai (`INVENTORY`) và bí mật nó trả về
+        (`BOPLA`) là hai điểm yếu sửa độc lập. Bản trước khoá theo bề mặt một mình và dặn "nói thêm
+        vào description, đừng nộp finding thứ hai", ngược với khối `v22/chon_lop_owasp`.
+        """
         be_mat = _chuan_hoa_khai(duong_dan_ngoai, _method_cua(self._evidence, evidence))
         if be_mat is None:
             return
-        da_co = self._be_mat_da_nop.get(be_mat)
+        da_co = self._be_mat_da_nop.get(f"{lop} {be_mat}")
         if da_co is not None:
             raise FindingRejected(
-                f"bề mặt {be_mat!r} đã có finding {da_co}. Một bề mặt ngoài đặc tả mà chạy được "
-                f"**là** lỗ hổng, nên nó chỉ nộp một lần, dù `operation_key` khai là gì. Nếu bạn "
-                f"tìm ra một lỗ hổng KHÁC trên cùng bề mặt đó thì nó vẫn là cùng một bề mặt: nói "
-                f"thêm vào `description` của {da_co}, đừng nộp một finding thứ hai"
+                f"bề mặt {be_mat!r} đã có finding {da_co} cùng lớp {lop}. Một bề mặt ngoài đặc tả "
+                f"chỉ nộp một lần cho mỗi lớp, dù `operation_key` khai là gì. Một điểm yếu KHÁC "
+                f"lớp trên cùng bề mặt, ví dụ dữ liệu bí mật mà đường đó trả về, là một finding "
+                f"riêng"
             )
 
     def _dem_ghi_xen_giua(self, evidence: Evidence) -> int | None:
@@ -944,8 +1187,11 @@ class FindingStore:
         không phải một luật rõ, nên nói ra: một run cho nhãn `lap_lai_dem_duoc` trên một nhóm toàn
         5xx thì nhãn đó yếu, và `differential` của model là chỗ duy nhất nói nghĩa của nhóm đó.
         """
+        return sum(1 for _ in self._lap_khong_bi_chan(chinh_row))
+
+    def _lap_khong_bi_chan(self, chinh_row: Any) -> Iterator[Any]:
+        """Các request mà `_dem_lap_khong_bi_chan` đếm, cùng ba bộ lọc của nó."""
         duong_dan = _khong_truy_van(str(chinh_row.path))
-        n = 0
         for r in self._evidence.requests():
             if r.source == NGUON_HA_TANG or getattr(r, "blocked", False):
                 continue
@@ -956,8 +1202,73 @@ class FindingStore:
             resp = self._evidence.response_of(r.id)
             if resp is not None and resp.status == 429:
                 continue
-            n += 1
-        return n
+            yield r
+
+    def _cho_co_gioi_han(self, chinh_row: Any) -> bool:
+        """Cùng method và đường dẫn đã từng trả 429 hay 503, với bất kỳ danh tính nào. Mục 418."""
+        duong_dan = _khong_truy_van(str(chinh_row.path))
+        for r in self._evidence.requests():
+            if r.method.upper() != chinh_row.method.upper():
+                continue
+            if _khong_truy_van(str(r.path)) != duong_dan:
+                continue
+            resp = self._evidence.response_of(r.id)
+            if resp is not None and resp.status in MA_GIOI_HAN:
+                return True
+        return False
+
+    def _doan_ma_lap(self, evidence: Evidence, chinh_row: Any, parameter: Any) -> bool:
+        """Hình dạng bằng chứng thứ ba của `BROKEN_AUTH`: **đoán lặp một mã xác thực**.
+
+        **Vì sao, đo được 02/12/2026**, mục 418 `DECISIONS.md`. Trên `runs/v22-do` crAPI lần 1,
+        chuyên gia nộp dò OTP 4 chữ số của `check_otp_v2` dưới `BROKEN_AUTH` bốn lần và cả bốn bị
+        từ chối. Phát lại bộ gác trên chính `evidence.sqlite` của lần đó cho ra hai lý do: cặp cùng
+        danh tính thì "phải đổi danh tính", cặp đổi danh tính thì "không đo được khác biệt", vì sai
+        OTP thì ai gửi cũng nhận cùng một câu. Lỗ hổng này **không** có khác biệt nào theo danh
+        tính, bằng chứng của nó là số lần đoán không bị chặn. Lần thứ năm chuyên gia đổi sang
+        `RESOURCE_CONSUMPTION` và được nhận, nên dòng `crapi-03` trượt vì cửa gác chứ vì agent.
+
+        Ba điều kiện cùng lúc, hẹp có chủ ý vì đây là một đường mới cho `phan_quyet`:
+
+        1. cặp đối chứng **cùng danh tính**. Điều kiện "chỉ khác đúng `parameter`" thì
+           `_must_be_a_control` đã kiểm trước bằng `_doi_chung_ton_tai`, vì một cặp cùng danh tính
+           của `BROKEN_AUTH` chỉ qua được cửa đó theo đường ấy. Cặp khác danh tính đi tới đây với
+           thân giống hệt, và nó bị loại ở điều kiện này
+        2. kho có ít nhất `NGUONG_LAP_LAI` **giá trị khác nhau** của `parameter` đã gửi tới cùng
+           chỗ, cùng danh tính, không bị chặn theo ba bộ lọc của `_lap_khong_bi_chan`. Đếm giá trị
+           khác nhau chứ số request, vì gửi lại năm lần cùng một mã không phải là đoán
+        3. lớp là `BROKEN_AUTH`, chỗ gọi kiểm
+        4. **chỗ đó chưa từng trả mã của một bộ giới hạn**, 429 hay 503, với **bất kỳ** danh tính
+           nào. Thêm cùng ngày sau `runs/v22d-do` crAPI lần 2: chuyên gia nộp dò OTP trên phiên bản
+           mới hơn của cùng endpoint và cửa nhận, dù kho cho thấy chính endpoint đó trả 503 "You've
+           exceeded the number of attempts" ở lần thứ 10 (request 232), và lượt đoán sau đó chạy
+           dưới một danh tính khác nên bộ lọc theo danh tính không thấy. Đo trên mọi run crAPI của
+           nhánh v22: phiên bản không giới hạn chưa lần nào trả 503, phiên bản có giới hạn thì lần
+           nào dò đủ sâu cũng gặp. Bộ lọc 429 của `_lap_khong_bi_chan` chỉ bỏ **lần** bị chặn, nó
+           không biết **chỗ** đó có giới hạn
+
+        **Chỗ yếu, nói ra:** cửa này không phân biệt mã xác thực ngắn với mật khẩu. Dò mật khẩu đăng
+        nhập năm lần cũng qua. Lớp nào đúng cho ca đó là câu hỏi của bảng chọn lớp, cửa gác chỉ kiểm
+        hình dạng bằng chứng, và hình dạng ở hai ca là một.
+
+        Tra Strix: `vendor/strix/strix/skills/vulnerabilities/authentication_jwt.md` không có mục
+        đoán mã, `vendor/strix/strix/tools/reporting/tool.py` không kiểm bằng chứng bằng máy. Không
+        có gì để chép.
+        """
+        if not evidence.has_control or evidence.control_request_id is None:
+            return False
+        ten = str(parameter or "").strip()
+        doi_chung = self._evidence.get_request(evidence.control_request_id)
+        if not ten or doi_chung is None or doi_chung.identity != chinh_row.identity:
+            return False
+        if self._cho_co_gioi_han(chinh_row):
+            return False
+        gia_tri: set[str] = set()
+        for r in self._lap_khong_bi_chan(chinh_row):
+            v = _gia_tri_tham_so(r, ten)
+            if v is not None:
+                gia_tri.add(v)
+        return len(gia_tri) >= NGUONG_LAP_LAI
 
     def _check_parameter(
         self,
@@ -1184,6 +1495,27 @@ class FindingStore:
             self._must_exist(hrid, hsid, "hieu_ung_request_id", "hieu_ung_response_id")
             hieu_ung_request_id, hieu_ung_response_id = hrid, hsid
 
+        # Lần đọc trước, nhánh `full_v23`. Luật hình thức ngược chiều cặp hiệu ứng: gửi TRƯỚC
+        # request chứng minh, và khác hai request kia.
+        doc_truoc_request_id = raw.get("doc_truoc_request_id")
+        doc_truoc_response_id = raw.get("doc_truoc_response_id")
+        if doc_truoc_request_id is not None or doc_truoc_response_id is not None:
+            trid = _int(raw, "doc_truoc_request_id")
+            tsid = _int(raw, "doc_truoc_response_id")
+            if trid >= request_id:
+                raise FindingRejected(
+                    f"doc_truoc_request_id={trid} được gửi **sau** request chứng minh "
+                    f"({request_id}). Lần đọc trước nói trạng thái trước thao tác, nên nó phải "
+                    f"gửi trước"
+                )
+            if trid == control_request_id:
+                raise FindingRejected(
+                    f"doc_truoc_request_id={trid} trùng request đối chứng. Lần đọc trước phải là "
+                    f"một request khác"
+                )
+            self._must_exist(trid, tsid, "doc_truoc_request_id", "doc_truoc_response_id")
+            doc_truoc_request_id, doc_truoc_response_id = trid, tsid
+
         # `None` khi lần gửi đã treo, và `Observed` dưới đây đã xử `None` bằng nhánh `else 0`.
         chinh_resp = self._evidence.get_response(response_id) if response_id is not None else None
         ctrl_resp = (
@@ -1208,6 +1540,8 @@ class FindingStore:
             control_response_id=control_response_id,
             hieu_ung_request_id=hieu_ung_request_id,
             hieu_ung_response_id=hieu_ung_response_id,
+            doc_truoc_request_id=doc_truoc_request_id,
+            doc_truoc_response_id=doc_truoc_response_id,
             observed=observed,
         )
 
@@ -1284,11 +1618,12 @@ class FindingStore:
         vẫn giữ nguyên"* và *"KHÔNG đổi thứ được tính điểm"*, cả hai **sai**, chiều **lạc quan**.
 
         Chỗ chặn thật nằm ở `FindingStore._be_mat_da_nop`: **một bề mặt ngoài đặc tả chỉ nộp được
-        một finding**, dù khai `operation_key` nào. Đo lại sau khi bịt: 16 operation ra 1 finding
-        được nhận. Nên hai thứ cùng giữ một tính chất, và hàm này chỉ giữ một nửa.
+        một finding mỗi lớp** (trước mục 423 là một finding), dù khai `operation_key` nào. Đo
+        lại sau khi bịt: 16 operation ra 1 finding được nhận. Nên hai thứ cùng giữ một tính
+        chất, và hàm này chỉ giữ một nửa.
 
         Nửa nó giữ: bề mặt phải khớp chuỗi đã khai, `match_request` phải trả `None` tức đường dẫn
-        thật sự ngoài đặc tả, và lớp phải là `INVENTORY`, đã siết ở `submit`.
+        thật sự ngoài đặc tả. Tới 02/12/2026 lớp còn phải là `INVENTORY`, mục 423 bỏ điều đó.
 
         **Phép so bề mặt lỏng hơn "từng ký tự" đúng hai bit, cả hai chủ ý:** `_chuan_hoa_be_mat` bỏ
         query nên `/console?cmd=x` cùng bề mặt với `?cmd=y`, và nhánh khai trơ của `_chuan_hoa_khai`
@@ -1328,7 +1663,12 @@ class FindingStore:
             if thuc_te is not None
             else (
                 ". Nếu đây là một bề mặt **không khai trong đặc tả** thì khai nó vào "
-                "`duong_dan_ngoai_dac_ta` dưới dạng `METHOD /duong/dan`, và lớp phải là INVENTORY"
+                "`duong_dan_ngoai_dac_ta` dưới dạng `METHOD /duong/dan`, giữ `operation_key` là "
+                "operation đã khai gần nhất. Mọi lớp khai được trường đó, và lớp chọn theo thứ kẻ "
+                "tấn công thu được như với một operation có khai: INVENTORY nếu chỉ là chính đường "
+                "đó chạy được, BOPLA nếu là dữ liệu bí mật nó trả về, BFLA nếu là một chức năng "
+                "mà vai này không được gọi, MISCONFIGURATION nếu là một thiết lập sai của nó. Mỗi "
+                "lớp một finding trên một bề mặt"
             )
         )
         raise FindingRejected(
@@ -1455,11 +1795,27 @@ class FindingStore:
         ):
             return
         if doi_chung.identity == chinh.identity:
+            # Câu cuối của thông báo cho `BROKEN_AUTH` **không** gợi ý đổi lớp. Bản trước có, và
+            # nó đẩy một finding đúng lớp sang lớp khác: `runs/v22-do` crAPI lần 1, transcript dòng
+            # 618, chuyên gia đọc thông báo này rồi nộp lại dò OTP dưới `RESOURCE_CONSUMPTION`.
+            # Xem `_doan_ma_lap` và mục 418 `DECISIONS.md`.
             raise FindingRejected(
                 f"{vuln_class} chứng minh bằng khác biệt giữa **hai danh tính**, mà hai request "
                 f"của cặp này cùng gửi dưới {chinh.identity!r}. Với lớp này thì đối chứng phải là "
-                f"cùng request, cùng thân, chỉ đổi danh tính. Nếu bằng chứng của bạn là khác biệt "
-                f"theo **tải** chứ theo danh tính thì lớp lỗ hổng đang khai có thể sai"
+                f"cùng request, cùng thân, chỉ đổi danh tính. "
+                + (
+                    f"Hai ngoại lệ cùng danh tính của BROKEN_AUTH: liệt kê tài khoản, và đoán lặp "
+                    f"một mã xác thực. Cả hai đòi cặp chỉ khác đúng giá trị của `parameter` đã "
+                    f"khai, và với đoán lặp thì cần thêm ít nhất {NGUONG_LAP_LAI} giá trị khác "
+                    f"nhau đã gửi mà không lần nào bị chặn"
+                    if vuln_class == "BROKEN_AUTH"
+                    else (
+                        goi_y(vuln_class).strip()
+                        if self._xac_nhan_b
+                        else "Nếu bằng chứng của bạn là khác biệt theo **tải** chứ theo danh tính "
+                        "thì lớp lỗ hổng đang khai có thể sai"
+                    )
+                )
             )
         if doi_chung.method.upper() != chinh.method.upper() or doi_chung.path != chinh.path:
             # Đường lách thứ ba: nộp một request bất kỳ khác danh tính làm đối chứng. Lúc
@@ -1662,6 +2018,27 @@ def _truy_van(path: str) -> str:
     """
     p = str(path).split("?", 1)
     return p[1] if len(p) > 1 else ""
+
+
+def _gia_tri_tham_so(row: Any, ten: str) -> str | None:
+    """Giá trị của tham số `ten` trong một request, ở chuỗi truy vấn hoặc khoá đầu của thân JSON.
+
+    Dùng cho `FindingStore._doan_ma_lap`, để đếm số giá trị **khác nhau** đã đoán. Trả `None` khi
+    request không mang tham số đó hoặc thân không đọc được.
+    """
+    import json
+    from urllib.parse import parse_qs
+
+    q = parse_qs(_truy_van(str(row.path))).get(ten)
+    if q:
+        return q[0]
+    try:
+        j = json.loads(row.body or b"{}")
+    except ValueError:
+        return None
+    if isinstance(j, dict) and ten in j:
+        return json.dumps(j[ten], sort_keys=True)
+    return None
 
 
 def _tham_so_doi(spec: Any, a: Any, b: Any) -> set[str] | None:
@@ -2095,6 +2472,70 @@ def _chuan_hoa_khai(khai: str, method_bang_chung: str) -> str | None:
     if len(phan) != 2:
         return None
     return _chuan_hoa_be_mat(phan[0], phan[1])
+
+
+def _tuy_chon(payload: dict[str, Any], name: str) -> str | None:
+    """Một trường chữ tuỳ chọn, đã khử ký tự điều khiển, `None` khi trống."""
+    v = payload.get(name)
+    if v is None:
+        return None
+    t = re.sub(r"\s+", " ", _CONTROL.sub(" ", str(v))).strip()
+    return t[:MAX_TEXT] or None
+
+
+# Hình dạng bằng chứng mà luật B nhận, theo lớp, để lời từ chối nói thiếu gì. Chép từ
+# `prompts/blocks/v23/hinh_dang_bang_chung.md`, hai nơi phải nói cùng một điều.
+HINH_DANG_B: dict[str, str] = {
+    "INJECTION": "chữ ký lỗi của cơ sở dữ liệu sau một dấu nháy, cặp đúng sai chung phần phá cú "
+    "pháp, một bí mật bạn không gửi, toán tử NoSQL, đầu ra lệnh, hay trễ theo `sleep` hai lần",
+    "MISCONFIGURATION": "trang gỡ lỗi, traceback, câu SQL trong thân lỗi mà request không chứa, "
+    "hay header có phiên bản khi `header_lien_quan` khai đúng header đó",
+    "INVENTORY": "đường ngoài đặc tả trả 2xx với GET, POST, PUT, PATCH hay DELETE, cộng một đường "
+    "ngoài đặc tả khác trả 404 hay 405",
+    "BOPLA": "ghi thừa có trạng thái trước (đọc trước hay đối chứng) không có trường đó, lần đọc "
+    "sau có nó trên đúng đối tượng, nhận ra qua trường định danh bạn gửi hay một object đơn cùng "
+    "đường, hoặc response lộ mật khẩu hay biến môi trường",
+    "BOLA": "luôn kèm cặp đối chứng hai danh tính. Đọc: quan hệ sở hữu đo được (thân có định danh "
+    "của chủ, chủ tạo đối tượng trong run, hay id có trong danh sách của chủ mà không có trong "
+    "của bạn), và đối tượng ẩn danh không đọc được. Ghi: đọc trước không có giá trị, đọc sau có, "
+    "trên đúng đối tượng, và không danh tính nào khác gửi giá trị đó. Xoá, không cần cặp: đọc "
+    "trước 2xx bởi chủ, xoá 2xx, đọc sau 404 hay danh sách không còn id",
+    "BFLA": "luôn kèm cặp đối chứng hai danh tính. Sự kiện như BOLA, hay đọc trước và đọc sau "
+    "cùng chỗ khác nhau với thao tác không có thân, cộng `tien_de` nói vai được phép",
+    "BROKEN_AUTH": "token `tu_ky:` máy chủ chưa từng cấp được nhận, đặt mật khẩu không cần mật "
+    "khẩu cũ rồi đăng nhập bằng mật khẩu mới, cặp liệt kê tài khoản có thật và không có, dò mã "
+    "ít nhất 5 giá trị không bị 429 hay 503 cộng `tien_de`, hay ẩn danh 2xx",
+    "RESOURCE_CONSUMPTION": "request chính treo với đối chứng có response, một request vào cho "
+    "nhiều lần gọi ra bộ thu, hay mười lần trở lên không bị chặn cộng `tien_de`",
+    "SENSITIVE_BUSINESS_FLOW": "đọc trước, bước chính 2xx, đọc sau khác đọc trước, cộng `tien_de`",
+    "SSRF": "URL của tool `bo_thu_url` trong tham số, khai `bo_thu_token`, bộ thu thấy lần gọi",
+}
+
+
+def _loi_luat_b(vuln_class: str, kq: KetQua | None, co_tien_de: bool) -> str:
+    """Lời từ chối của luật B: thiếu gì, hình dạng nào nhận, gợi ý lớp, rồi `de_xuat`."""
+    if kq is not None and kq.muc == MAY_XAC_NHAN_SU_KIEN and not co_tien_de:
+        dau = (
+            f"{vuln_class}: máy đo được sự kiện ({kq.phep}: {kq.chi_tiet}), nhưng nó chỉ là lỗ "
+            f"hổng nếu đúng một hành vi mong muốn mà máy không biết. Khai hành vi đó trong "
+            f"`tien_de`: một câu của riêng chỗ này, ít nhất {DO_DAI_TIEN_DE} ký tự, nói vai nào "
+            f"được gọi, trạng thái nào thì thao tác bị cấm, hay ngưỡng nào là chấp nhận được, và "
+            f"nói vì sao bạn biết, ví dụ tên chức năng hay tài liệu của chính API. Rồi nộp lại."
+        )
+        return dau
+    hinh = HINH_DANG_B.get(vuln_class, "chưa có hình dạng nào máy xác nhận được cho lớp này")
+    return (
+        f'{vuln_class} khai `verdict="phan_quyet"` mà bằng chứng không đạt hình dạng nào máy xác '
+        f"nhận được. Hình dạng lớp này nhận: {hinh}.{goi_y(vuln_class)} Không đường nào làm được "
+        f'thì nộp `verdict="de_xuat"` với `ly_do_de_xuat`, nó vẫn vào báo cáo.'
+    )
+
+
+def _rid_cua(payload: dict[str, Any]) -> int | None:
+    """`request_id` bằng chứng chính của một lượt nộp, `None` nếu thiếu hay sai kiểu."""
+    ev = payload.get("evidence")
+    rid = ev.get("request_id") if isinstance(ev, dict) else None
+    return rid if isinstance(rid, int) and not isinstance(rid, bool) else None
 
 
 def _clean_text(payload: dict[str, Any], name: str) -> str:

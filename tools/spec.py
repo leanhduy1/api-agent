@@ -70,8 +70,10 @@ class Body:
         mass assignment và BOPLA lợi dụng một **trường trong thân**, không phải một tham số
         theo vị trí, nên thiếu hàm này thì mọi dòng ground truth của hai lớp đó không kiểm
         được và một lỗi chính tả trong đáp án sẽ không khớp với finding nào.
+
+        Schema không khai trường nào thì đọc tên từ `example` của media type, xem `_ten_tu_vi_du`.
         """
-        return tuple(sorted(_field_names(self.schema)))
+        return tuple(sorted(_field_names(self.schema) or _ten_tu_vi_du(self.example)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,10 +87,11 @@ class ResponseSpec:
     status: str
     content_type: str
     schema: dict[str, Any]
+    example: Any = None
 
     def field_names(self) -> tuple[str, ...]:
         """Tên các trường ở mọi độ sâu, dùng để dò quan hệ với path parameter."""
-        return tuple(sorted(_field_names(self.schema)))
+        return tuple(sorted(_field_names(self.schema) or _ten_tu_vi_du(self.example)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,7 +474,7 @@ class Spec:
                     content_type=str(content_type),
                     required=required,
                     schema=dict(schema) if isinstance(schema, dict) else {},
-                    example=media.get("example"),
+                    example=_vi_du_media(media),
                 )
             )
         # JSON lên đầu để `request_body` và phần lớn chỗ dùng lấy đúng cái hay dùng nhất.
@@ -499,6 +502,7 @@ class Spec:
                             status=str(status),
                             content_type=str(content_type),
                             schema=dict(schema),
+                            example=_vi_du_media(media),
                         )
                     )
         return tuple(ra)
@@ -585,7 +589,14 @@ def _schema_from_content(content: Any) -> dict[str, Any]:
 
 
 def _field_names(schema: Any, depth: int = 0) -> set[str]:
-    """Tên trường ở mọi độ sâu của một schema đã phẳng."""
+    """Tên trường ở mọi độ sâu của một schema đã phẳng.
+
+    Schema không có `properties` lẫn `items` mà có `example` thì đọc tên từ `example`. Thêm
+    02/12/2026: đặc tả của DVAPI (mục 425 `DECISIONS.md`), sinh từ một bộ sưu tập Postman, khai mọi
+    thân JSON là `type: object` kèm `example`, không có `properties`. Không đọc `example` thì bề
+    mặt tham số của mọi operation rỗng, và `submit_finding` từ chối mọi tên trường thân request làm
+    `parameter`, dù đặc tả có ghi tên đó. Suy ra từ chính đặc tả, không từ đáp án.
+    """
     if depth > 12 or not isinstance(schema, dict):
         return set()
     ra: set[str] = set()
@@ -597,7 +608,38 @@ def _field_names(schema: Any, depth: int = 0) -> set[str]:
     items = schema.get("items")
     if isinstance(items, dict):
         ra |= _field_names(items, depth + 1)
+    if not ra and not isinstance(props, dict) and not isinstance(items, dict):
+        ra |= _ten_tu_vi_du(schema.get("example"), depth + 1)
     return ra
+
+
+def _vi_du_media(media: dict[str, Any]) -> Any:
+    """`example` của một media type, hoặc `value` của phần tử đầu trong `examples`."""
+    if media.get("example") is not None:
+        return media["example"]
+    nhieu = media.get("examples")
+    if isinstance(nhieu, dict):
+        for v in nhieu.values():
+            if isinstance(v, dict) and "value" in v:
+                return v["value"]
+    return None
+
+
+def _ten_tu_vi_du(vi_du: Any, depth: int = 0) -> set[str]:
+    """Tên khoá ở mọi độ sâu của một giá trị ví dụ JSON. Phần tử của mảng gộp lại."""
+    if depth > 12:
+        return set()
+    if isinstance(vi_du, dict):
+        ra = {str(k) for k in vi_du}
+        for v in vi_du.values():
+            ra |= _ten_tu_vi_du(v, depth + 1)
+        return ra
+    if isinstance(vi_du, list):
+        ra = set()
+        for v in vi_du:
+            ra |= _ten_tu_vi_du(v, depth + 1)
+        return ra
+    return set()
 
 
 def _index_by_key(operations: tuple[Operation, ...]) -> dict[str, Operation]:

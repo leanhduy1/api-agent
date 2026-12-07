@@ -1,0 +1,178 @@
+# Burp Suite Professional 2026.3.3, cau hinh quet Deep, 174 phep kiem built-in, doc tu hop thoai New scan qua model cua bang, 29/11/2026
+# cot: thu tu | bat | ten | loai | javascript | muc nghiem trong | ma issue | phuong phap
+0 | true | OS command injection | Medium | false | High | 0x00100100 | All methods enabled
+1 | true | SQL injection | Intrusive | false | High | 0x00100200 | All methods enabled
+2 | true | SQL injection (second order) | Intrusive | false | High | 0x00100210 | All methods enabled
+3 | true | ASP.NET tracing enabled | Medium | false | High | 0x00100280 | 
+4 | true | File path traversal | Intrusive | false | High | 0x00100300 | All methods enabled
+5 | true | XML external entity injection | Medium | false | High | 0x00100400 | All methods enabled
+6 | true | LDAP injection | Intrusive | false | High | 0x00100500 | All methods enabled
+7 | true | XPath injection | Intrusive | false | High | 0x00100600 | All methods enabled
+8 | true | XML injection | Intrusive | false | Medium | 0x00100700 | All methods enabled
+9 | true | ASP.NET debugging enabled | Medium | false | Medium | 0x00100800 | 
+10 | true | Broken access control | Light | false | Information | 0x00100850 | All methods enabled
+11 | true | HTTP PUT method is enabled | Intrusive | false | High | 0x00100900 | 
+12 | true | Out-of-band resource load (HTTP) | Medium | false | High | 0x00100A00 | 
+13 | true | File path manipulation | Medium | false | High | 0x00100B00 | 
+14 | true | PHP code injection | Medium | false | High | 0x00100C00 | All methods enabled
+15 | true | Server-side JavaScript code injection | Intrusive | false | High | 0x00100D00 | 
+16 | true | Perl code injection | Medium | false | High | 0x00100E00 | 
+17 | true | Ruby code injection | Medium | false | High | 0x00100F00 | 
+18 | true | Python code injection | Medium | false | High | 0x00100F10 | 
+19 | true | Expression Language injection | Medium | false | High | 0x00100F20 | 
+20 | true | Unidentified code injection | Intrusive | false | High | 0x00101000 | 
+21 | true | Server-side template injection | Medium | false | High | 0x00101080 | All methods enabled
+22 | true | SSI injection | Intrusive | false | High | 0x00101100 | All methods enabled
+23 | true | React Server Components remote code execution (React2Shell) | Medium | false | High | 0x00101200 | 
+24 | true | Cross-site scripting (stored) | Medium | false | High | 0x00200100 | All methods enabled
+25 | true | HTTP request smuggling | Intrusive | false | High | 0x00200140 | All methods enabled
+26 | true | Client-side desync | Intrusive | false | High | 0x00200141 | 
+27 | true | Web cache poisoning | Intrusive | false | High | 0x00200180 | 
+28 | true | HTTP response header injection | Medium | false | High | 0x00200200 | 
+29 | true | Cross-site scripting (reflected) | Medium | false | High | 0x00200300 | All methods enabled
+30 | true | Client-side template injection | Medium | false | High | 0x00200308 | 
+31 | true | Cross-site scripting (DOM-based) | Passive | true | High | 0x00200310 | All methods enabled
+32 | true | Cross-site scripting (reflected DOM-based) | Medium | true | High | 0x00200311 | All methods enabled
+33 | true | Cross-site scripting (stored DOM-based) | Medium | true | High | 0x00200312 | All methods enabled
+34 | true | Client-side prototype pollution | Passive | true | Information | 0x00200316 | All methods enabled
+35 | true | JavaScript injection (DOM-based) | Passive | true | High | 0x00200320 | All methods enabled
+36 | true | JavaScript injection (reflected DOM-based) | Medium | true | High | 0x00200321 | All methods enabled
+37 | true | JavaScript injection (stored DOM-based) | Medium | true | High | 0x00200322 | All methods enabled
+38 | true | Path-relative style sheet import | Light | false | Information | 0x00200328 | 
+39 | true | WebSocket URL poisoning (DOM-based) | Passive | true | High | 0x00200340 | All methods enabled
+40 | true | WebSocket URL poisoning (reflected DOM-based) | Medium | true | High | 0x00200341 | All methods enabled
+41 | true | WebSocket URL poisoning (stored DOM-based) | Medium | true | High | 0x00200342 | All methods enabled
+42 | true | Local file path manipulation (DOM-based) | Passive | true | High | 0x00200350 | All methods enabled
+43 | true | Local file path manipulation (reflected DOM-based) | Medium | true | High | 0x00200351 | All methods enabled
+44 | true | Local file path manipulation (stored DOM-based) | Medium | true | High | 0x00200352 | All methods enabled
+45 | true | Client-side XPath injection (DOM-based) | Passive | true | Low | 0x00200360 | All methods enabled
+46 | true | Client-side XPath injection (reflected DOM-based) | Medium | true | Low | 0x00200361 | All methods enabled
+47 | true | Client-side XPath injection (stored DOM-based) | Medium | true | Low | 0x00200362 | All methods enabled
+48 | true | Client-side JSON injection (DOM-based) | Passive | true | Low | 0x00200370 | All methods enabled
+49 | true | Client-side JSON injection (reflected DOM-based) | Medium | true | Low | 0x00200371 | All methods enabled
+50 | true | Client-side JSON injection (stored DOM-based) | Medium | true | Low | 0x00200372 | All methods enabled
+51 | true | Flash cross-domain policy | Light | false | High | 0x00200400 | 
+52 | true | Silverlight cross-domain policy | Light | false | High | 0x00200500 | 
+53 | true | Content security policy: allowlisted script resources | Passive | false | Information | 0x00200503 | 
+54 | true | Content security policy: allows untrusted script execution | Passive | false | Information | 0x00200504 | 
+55 | true | Content security policy: allows untrusted style execution | Passive | false | Information | 0x00200505 | 
+56 | true | Content security policy: malformed syntax | Passive | false | Information | 0x00200506 | 
+57 | true | Content security policy: allows clickjacking | Passive | false | Information | 0x00200507 | 
+58 | true | Content security policy: allows form hijacking | Passive | false | Information | 0x00200508 | 
+59 | true | Content security policy: not enforced | Passive | false | Information | 0x00200509 | 
+60 | true | GraphQL endpoint found | Passive | false | Information | 0x00200510 | 
+61 | true | GraphQL endpoint discovered | Light | false | Information | 0x00200511 | 
+62 | true | GraphQL introspection enabled | Light | false | Low | 0x00200512 | 
+63 | true | GraphQL suggestions enabled | Light | false | Low | 0x00200513 | 
+64 | true | GraphQL content type not validated | Light | false | Low | 0x00200514 | 
+65 | true | Cross-origin resource sharing | Light | false | Information | 0x00200600 | 
+66 | true | Cross-origin resource sharing: arbitrary origin trusted | Light | false | High | 0x00200601 | 
+67 | true | Cross-origin resource sharing: unencrypted origin trusted | Light | false | Low | 0x00200602 | 
+68 | true | Cross-origin resource sharing: all subdomains trusted | Light | false | Low | 0x00200603 | 
+69 | true | Web cache deception | Medium | false | Medium | 0x00200650 | 
+70 | true | Cross-site request forgery | Medium | false | Medium | 0x00200700 | 
+71 | true | SMTP header injection | Medium | false | Medium | 0x00200800 | 
+72 | true | JWT signature not verified | Medium | false | High | 0x00200900 | 
+73 | true | JWT none algorithm supported | Medium | false | High | 0x00200901 | 
+74 | true | JWT self-signed JWK header supported | Medium | false | High | 0x00200902 | 
+75 | true | JWT weak HMAC secret | Passive | false | High | 0x00200903 | 
+76 | true | JWT arbitrary jku header supported | Medium | false | High | 0x00200904 | 
+77 | true | JWT arbitrary x5u header supported | Medium | false | High | 0x00200905 | 
+78 | true | Cleartext submission of password | Passive | false | High | 0x00300100 | 
+79 | true | External service interaction (DNS) | Medium | false | Information | 0x00300200 | All methods enabled
+80 | true | External service interaction (HTTP) | Medium | false | High | 0x00300210 | All methods enabled
+81 | true | External service interaction (SMTP) | Medium | false | Information | 0x00300220 | 
+82 | true | Referer-dependent response | Light | false | Information | 0x00400100 | 
+83 | true | Spoofable client IP address | Light | false | Information | 0x00400110 | All methods enabled
+84 | true | User agent-dependent response | Light | false | Information | 0x00400120 | 
+85 | true | Password returned in later response | Passive | false | Medium | 0x00400200 | 
+86 | true | Password submitted using GET method | Passive | false | Low | 0x00400300 | 
+87 | true | Password returned in URL query string | Passive | false | Low | 0x00400400 | 
+88 | true | SQL statement in request parameter | Passive | false | Medium | 0x00400480 | 
+89 | true | Cross-domain POST | Passive | false | Information | 0x00400500 | 
+90 | true | ASP.NET ViewState without MAC enabled | Passive | false | High | 0x00400600 | 
+91 | true | XML entity expansion | Medium | false | Medium | 0x00400700 | 
+92 | true | Long redirection response | Passive | false | Information | 0x00400800 | 
+93 | true | Serialized object in HTTP message | Passive | false | High | 0x00400900 | 
+94 | true | Duplicate cookies set | Passive | false | Information | 0x00400A00 | 
+95 | true | Input returned in response (stored) | Light | false | Information | 0x00400B00 | 
+96 | true | Input returned in response (reflected) | Light | false | Information | 0x00400C00 | 
+97 | true | Suspicious input transformation (reflected) | Medium | false | Information | 0x00400D00 | 
+98 | true | Suspicious input transformation (stored) | Medium | false | Information | 0x00400E00 | 
+99 | true | Request URL override | Intrusive | false | Information | 0x00400F00 | 
+100 | true | Vulnerable JavaScript dependency | Passive | false | Low | 0x00500080 | 
+101 | true | Open redirection (reflected) | Medium | false | Low | 0x00500100 | 
+102 | true | Open redirection (stored) | Medium | false | Medium | 0x00500101 | 
+103 | true | Open redirection (DOM-based) | Passive | true | Low | 0x00500110 | All methods enabled
+104 | true | Open redirection (reflected DOM-based) | Medium | true | Low | 0x00500111 | All methods enabled
+105 | true | Open redirection (stored DOM-based) | Medium | true | Medium | 0x00500112 | All methods enabled
+106 | true | TLS cookie without secure flag set | Passive | false | Medium | 0x00500200 | 
+107 | true | Cookie scoped to parent domain | Passive | false | Low | 0x00500300 | 
+108 | true | Cross-domain Referer leakage | Passive | false | Information | 0x00500400 | 
+109 | true | Cross-domain script include | Passive | false | Information | 0x00500500 | 
+110 | true | Cookie without HttpOnly flag set | Passive | false | Low | 0x00500600 | 
+111 | true | Session token in URL | Passive | false | Medium | 0x00500700 | 
+112 | true | Password value set in cookie | Passive | false | Medium | 0x00500900 | 
+113 | true | File upload functionality | Passive | false | Information | 0x00500980 | 
+114 | true | Frameable response (potential Clickjacking) | Passive | false | Information | 0x005009A0 | 
+115 | true | HTTP TRACE method is enabled | Medium | false | Information | 0x00500A00 | 
+116 | true | Cookie manipulation (DOM-based) | Passive | true | Low | 0x00500B00 | All methods enabled
+117 | true | Cookie manipulation (reflected DOM-based) | Medium | true | Low | 0x00500B01 | All methods enabled
+118 | true | Cookie manipulation (stored DOM-based) | Medium | true | Low | 0x00500B02 | All methods enabled
+119 | true | Ajax request header manipulation (DOM-based) | Passive | true | Low | 0x00500C00 | All methods enabled
+120 | true | Ajax request header manipulation (reflected DOM-based) | Medium | true | Low | 0x00500C01 | All methods enabled
+121 | true | Ajax request header manipulation (stored DOM-based) | Medium | true | Low | 0x00500C02 | All methods enabled
+122 | true | Denial of service (DOM-based) | Passive | true | Information | 0x00500D00 | All methods enabled
+123 | true | Denial of service (reflected DOM-based) | Medium | true | Information | 0x00500D01 | All methods enabled
+124 | true | Denial of service (stored DOM-based) | Medium | true | Low | 0x00500D02 | All methods enabled
+125 | true | HTML5 web message manipulation (DOM-based) | Passive | true | Information | 0x00500E00 | All methods enabled
+126 | true | HTML5 web message manipulation (reflected DOM-based) | Medium | true | Information | 0x00500E01 | All methods enabled
+127 | true | HTML5 web message manipulation (stored DOM-based) | Medium | true | Information | 0x00500E02 | All methods enabled
+128 | true | HTML5 storage manipulation (DOM-based) | Passive | true | Information | 0x00500F00 | All methods enabled
+129 | true | HTML5 storage manipulation (reflected DOM-based) | Medium | true | Information | 0x00500F01 | All methods enabled
+130 | true | HTML5 storage manipulation (stored DOM-based) | Medium | true | Information | 0x00500F02 | All methods enabled
+131 | true | Link manipulation (DOM-based) | Passive | true | Low | 0x00501000 | All methods enabled
+132 | true | Link manipulation (reflected DOM-based) | Medium | true | Low | 0x00501001 | All methods enabled
+133 | true | Link manipulation (stored DOM-based) | Medium | true | Low | 0x00501002 | All methods enabled
+134 | true | Link manipulation (reflected) | Medium | false | Information | 0x00501003 | 
+135 | true | Link manipulation (stored) | Medium | false | Information | 0x00501004 | 
+136 | true | Document domain manipulation (DOM-based) | Passive | true | Medium | 0x00501100 | All methods enabled
+137 | true | Document domain manipulation (reflected DOM-based) | Medium | true | Medium | 0x00501101 | All methods enabled
+138 | true | Document domain manipulation (stored DOM-based) | Medium | true | Medium | 0x00501102 | All methods enabled
+139 | true | DOM data manipulation (DOM-based) | Passive | true | Information | 0x00501200 | All methods enabled
+140 | true | DOM data manipulation (reflected DOM-based) | Medium | true | Information | 0x00501201 | All methods enabled
+141 | true | DOM data manipulation (stored DOM-based) | Medium | true | Information | 0x00501202 | All methods enabled
+142 | true | CSS injection (reflected) | Medium | false | Medium | 0x00501300 | 
+143 | true | CSS injection (stored) | Medium | false | Medium | 0x00501301 | 
+144 | true | Client-side HTTP parameter pollution (reflected) | Medium | false | Low | 0x00501400 | 
+145 | true | Client-side HTTP parameter pollution (stored) | Medium | false | Low | 0x00501401 | 
+146 | true | Form action hijacking (reflected) | Medium | false | Medium | 0x00501500 | 
+147 | true | Form action hijacking (stored) | Medium | false | Medium | 0x00501501 | 
+148 | true | Database connection string disclosed | Passive | false | Medium | 0x00600080 | 
+149 | true | Source code disclosure | Passive | false | Low | 0x006000B0 | 
+150 | true | Backup file | Medium | false | Information | 0x006000D8 | 
+151 | true | Directory listing | Passive | false | Information | 0x00600100 | 
+152 | true | Email addresses disclosed | Passive | false | Information | 0x00600200 | 
+153 | true | Private IP addresses disclosed | Passive | false | Information | 0x00600300 | 
+154 | true | Social security numbers disclosed | Passive | false | Information | 0x00600400 | 
+155 | true | Credit card numbers disclosed | Passive | false | Information | 0x00600500 | 
+156 | true | Private key disclosed | Passive | false | Information | 0x00600550 | 
+157 | true | Robots.txt file | Light | false | Information | 0x00600600 | 
+158 | true | Json Web Key Set disclosed | Light | false | Information | 0x00600700 | 
+159 | true | JWT private key disclosed | Passive | false | High | 0x00600800 | 
+160 | true | OpenAPI definition found (active scan check) | Light | false | Information | 0x00600900 | 
+161 | true | OpenAPI definition found (passive scan check) | Passive | false | Information | 0x00600901 | 
+162 | true | Cacheable HTTPS response | Passive | false | Information | 0x00700100 | 
+163 | true | Base64-encoded data in parameter | Passive | false | Information | 0x00700200 | 
+164 | true | Multiple content types specified | Passive | false | Information | 0x00800100 | 
+165 | true | HTML does not specify charset | Passive | false | Information | 0x00800200 | 
+166 | true | HTML uses unrecognized charset | Passive | false | Information | 0x00800300 | 
+167 | true | Content type incorrectly stated | Passive | false | Low | 0x00800400 | 
+168 | true | Content type is not specified | Passive | false | Information | 0x00800500 | 
+169 | true | TLS certificate | Light | false | Medium | 0x01000100 | 
+170 | true | Unencrypted communications | Passive | false | Low | 0x01000200 | 
+171 | true | Strict transport security not enforced | Passive | false | Low | 0x01000300 | 
+172 | true | Mixed content | Passive | false | Information | 0x01000400 | 
+173 | true | Hidden HTTP 2 | Light | false | Information | 0x01000500 | 
+
+

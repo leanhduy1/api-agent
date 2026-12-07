@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -84,6 +84,17 @@ class HttpReply:
 
     status: int
     json: dict[str, Any] = field(default_factory=dict)
+    # Cookie mà response đặt qua `Set-Cookie`, tên sang giá trị. Chỉ `LoginFlow.token_cookie` đọc.
+    cookies: dict[str, str] = field(default_factory=dict)
+
+
+def cookie_cua(jar: Iterable[Any]) -> dict[str, str]:
+    """Tên sang giá trị của mọi cookie trong một hũ cookie của httpx, cái sau thắng khi trùng tên.
+
+    Không dùng `httpx.Cookies.items()`: nó ném `CookieConflict` khi server đặt hai cookie cùng tên
+    với hai `Path` khác nhau, và lỗi đó làm hỏng cả lượt đăng nhập. Lượt critic 02/12/2026 bắt được.
+    """
+    return {str(c.name): str(c.value) for c in jar if c.value is not None}
 
 
 Sender = Callable[[str, str, dict[str, Any] | None, dict[str, str]], HttpReply]
@@ -108,12 +119,27 @@ class LoginFlow:
     # tự chọn là thêm một đường suy luận ngầm vào chỗ mà một cấu hình sai phải **nói ra**. Cùng lý
     # lẽ với `base_url` phải khai dù `servers` đã có.
     content_type: str = "application/json"
+    # Tên cookie chứa token, khi app trả token qua `Set-Cookie` chứ không trong thân response.
+    #
+    # **Vì sao, 02/12/2026.** DVAPI (mục 425 `DECISIONS.md`) trả token đăng nhập qua
+    # `Set-Cookie: auth=...`, thân response không có token, nhưng lại đòi token đó trong header
+    # `Authorization: Bearer`. Gửi lại bằng cookie thì 401. Đo bằng phép thử hộp đen cùng ngày.
+    # Không có trường này thì mọi danh tính đăng nhập hỏng và run chết trước lượt model đầu.
+    #
+    # Loại trừ với `token_path`: `identities_from_dict` từ chối cấu hình khai cả hai, vì khai cả hai
+    # thì không ai biết token thật đến từ đâu.
+    token_cookie: str | None = None
 
     def render_body(self, username: str, password: str) -> dict[str, Any]:
         rendered = _render(self.body, {"username": username, "password": password})
         return rendered if isinstance(rendered, dict) else {}
 
-    def extract_token(self, payload: dict[str, Any]) -> str | None:
+    def extract_token(
+        self, payload: dict[str, Any], cookies: dict[str, str] | None = None
+    ) -> str | None:
+        if self.token_cookie is not None:
+            gia_tri = (cookies or {}).get(self.token_cookie)
+            return gia_tri or None
         node: Any = payload
         for key in self.token_path:
             if not isinstance(node, dict) or key not in node:
@@ -324,11 +350,16 @@ class IdentityManager:
                 f"đăng nhập danh tính {cred.name!r} thất bại, mục tiêu trả {reply.status}. "
                 f"Kiểm lại credential trong cấu hình"
             )
-        token = flow.extract_token(reply.json)
+        token = flow.extract_token(reply.json, reply.cookies)
         if not token:
+            cho = (
+                f"cookie {flow.token_cookie!r}. Kiểm lại `token_cookie`"
+                if flow.token_cookie is not None
+                else f"{'.'.join(flow.token_path)}. Kiểm lại `token_path`"
+            )
             raise IdentityError(
                 f"đăng nhập danh tính {cred.name!r} trả {reply.status} nhưng không tìm thấy "
-                f"token ở {'.'.join(flow.token_path)}. Kiểm lại `token_path` trong cấu hình"
+                f"token ở {cho} trong cấu hình"
             )
         return token
 
@@ -494,6 +525,11 @@ def identities_from_dict(raw: dict[str, Any]) -> IdentityConfig:
     if not isinstance(identities, dict) or not identities:
         raise IdentityError("cấu hình thiếu mục `identities`, cần ít nhất một danh tính")
 
+    if login.get("token_cookie") is not None and login.get("token_path") is not None:
+        raise IdentityError(
+            "mục `login` khai cả `token_cookie` lẫn `token_path`. Token chỉ đến từ một chỗ, "
+            "bỏ một trong hai"
+        )
     flow = LoginFlow(
         method=str(login.get("method", "POST")).upper(),
         path=str(login["path"]),
@@ -501,6 +537,9 @@ def identities_from_dict(raw: dict[str, Any]) -> IdentityConfig:
         token_path=tuple(str(k) for k in login.get("token_path") or ["token"]),
         header=str(login.get("header", "Bearer {token}")),
         content_type=str(login.get("content_type", "application/json")),
+        token_cookie=(
+            str(login["token_cookie"]) if login.get("token_cookie") is not None else None
+        ),
     )
 
     creds: dict[str, Credential] = {}

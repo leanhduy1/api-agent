@@ -22,7 +22,13 @@ from proxy.store import EvidenceStore
 from sandbox.supervisor import EXEC_TIMEOUT
 from tools.cung_ho import co_hoi_mo_rong
 from tools.do_thi import dung_do_thi
-from tools.finding import FindingRejected, FindingStore, VerdictName, VulnClassName
+from tools.finding import (
+    FindingRejected,
+    FindingStore,
+    LyDoDeXuat,
+    VerdictName,
+    VulnClassName,
+)
 from tools.http import HttpClient, HttpToolError
 from tools.identity import ANONYMOUS, NGUON_GOC, IdentityError, IdentityManager
 from tools.noi_dung_ngoai import boc_ket_qua
@@ -30,6 +36,38 @@ from tools.registry import Registry, ToolError
 from tools.spec import AUTH_KHAI, Spec
 
 MAX_RESULT = 6_000
+
+
+TRAN_HEADER = 1_500
+"""Trần ký tự cho phần header của một response. Một response thường có 5 tới 15 header, khoảng
+300 tới 800 ký tự. Trần này chặn trường hợp mục tiêu gửi về hàng trăm header để phá context."""
+
+_TIEN_TO_HEADER_HARNESS = "x-api-agent-"
+
+
+def _header_response(headers: Sequence[tuple[str, str]], che: Any) -> str:
+    """Header của một response dưới dạng `Tên: giá trị`, mỗi header một dòng, đã che token.
+
+    **Vì sao có, mục 412 `[VỠ]` của `DECISIONS.md`:** trước 01/12/2026 hai tool đọc response
+    chỉ trả thân, nên một lỗ hổng chỉ lộ ở header (`X-Powered-By` lộ phiên bản, `Set-Cookie`
+    thiếu cờ, CORS mở) là thứ agent không đọc được, trừ khi shell ra được mạng để `curl -i`.
+    Cửa gác thì có trường `header_lien_quan` và tra header đó trong kho, tức thiết kế đã giả định
+    agent thấy header.
+
+    Tra Strix: `vendor/strix/strix/tools/proxy/caido_api.py:224-252` trả **mọi** header trong kết
+    quả tool, không lọc theo danh sách. Làm theo đúng hướng đó, và **không** dùng một danh sách
+    header "đáng chú ý" cố định, vì danh sách như vậy là chỗ nhồi tri thức về lỗ hổng vào harness.
+    Chỉ bỏ header `X-Api-Agent-*` do proxy của harness gắn, vì chúng nói về harness chứ không về
+    mục tiêu, và id bằng chứng đã có ở phần harness.
+
+    `che` là hàm che token, `IdentityManager.redact`. `Set-Cookie` hay một header phản chiếu có
+    thể mang token của một danh tính đang quản lý, và lộ nó là lộ credential cho model.
+    """
+    dong = [f"{k}: {v}" for k, v in headers if not k.lower().startswith(_TIEN_TO_HEADER_HARNESS)]
+    text = str(che("\n".join(dong)))
+    if len(text) > TRAN_HEADER:
+        text = text[:TRAN_HEADER] + f"\n[... cắt bớt {len(text) - TRAN_HEADER} ký tự header ...]"
+    return text
 
 
 def cap(text: str, limit: int = MAX_RESULT, cach_doc_lai: str = "") -> str:
@@ -57,6 +95,8 @@ def build_registry(
     sandbox: Any = None,
     tool_them: Sequence[str] = (),
     canh_muc_tieu: Any = None,
+    ngan_sach: Any = None,
+    bo_thu: Any = None,
 ) -> Registry:
     """Dựng sổ tool cho một run.
 
@@ -217,7 +257,11 @@ def build_registry(
             f"đang quản lý, và tiền tố nói rằng nguồn gốc của token này là {nguon_goc!r}"
         )
 
-    @reg.tool("http_request", "Gửi một request HTTP tới mục tiêu dưới một danh tính")
+    @reg.tool(
+        "http_request",
+        "Gửi một request HTTP tới mục tiêu dưới một danh tính. Kết quả có trạng thái, header và "
+        "thân của response",
+    )
     def http_request(
         method: str,
         path: str,
@@ -226,7 +270,7 @@ def build_registry(
         json_body: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
     ) -> str:
-        """Gửi request và trả về trạng thái, thân response, và id bằng chứng.
+        """Gửi request và trả về trạng thái, header, thân response, và id bằng chứng.
 
         Args:
             method: Phương thức HTTP, ví dụ GET hoặc POST.
@@ -275,7 +319,10 @@ def build_registry(
                     else {}
                 ),
             },
-            ngoai={"than_response": than},
+            ngoai={
+                "header_response": _header_response(reply.headers, identities.redact),
+                "than_response": than,
+            },
             tran=MAX_RESULT,
         )
 
@@ -318,7 +365,7 @@ def build_registry(
             tran=MAX_RESULT,
         )
 
-    @reg.tool("evidence_response", "Đọc lại thân response đầy đủ từ kho bằng chứng")
+    @reg.tool("evidence_response", "Đọc lại header và thân response đầy đủ từ kho bằng chứng")
     def evidence_response(response_id: int, offset: int = 0, limit: int = MAX_RESULT) -> str:
         """Lấy một đoạn thân response đã lưu.
 
@@ -347,7 +394,10 @@ def build_registry(
                 "het": het,
                 "offset_tiep": None if het else offset + len(doan),
             },
-            ngoai={"than_response": doan},
+            ngoai={
+                "header_response": _header_response(row.headers, identities.redact),
+                "than_response": doan,
+            },
             tran=MAX_RESULT,
         )
 
@@ -355,83 +405,8 @@ def build_registry(
     # `Registry.tool`. Nên câu về lỗ hổng ghi phải nằm ở đây: thiếu nó thì model gặp một lần từ
     # chối "không đo được khác biệt" mà không biết đường đi tiếp, và loạt 5 run ngày 01/10/2026 đã
     # cho thấy model phản ứng với một lần từ chối bằng cách hạ xuống một khoá thô hơn.
-    @reg.tool(
-        "submit_finding",
-        "Nộp một finding kèm bằng chứng trỏ vào request thật. Với lỗ hổng **ghi**, ví dụ đổi "
-        "mật khẩu người khác, hai response của lần ghi thường giống hệt nhau nên chúng không "
-        "chứng minh được gì: gửi thêm một lần **đọc lại** cho thấy trạng thái đã đổi, rồi nộp "
-        "id của nó qua hieu_ung_request_id và hieu_ung_response_id.",
-    )
-    def submit_finding(
-        title: str,
-        vuln_class: VulnClassName,
-        operation_key: str,
-        verdict: VerdictName,
-        description: str,
-        differential: str,
-        request_id: int,
-        response_id: int | None = None,
-        parameter: str | None = None,
-        header_lien_quan: str | None = None,
-        duong_dan_ngoai_dac_ta: str | None = None,
-        control_request_id: int | None = None,
-        control_response_id: int | None = None,
-        hieu_ung_request_id: int | None = None,
-        hieu_ung_response_id: int | None = None,
-    ) -> str:
-        """Nộp finding. Mọi id phải do http_request trả về, code sẽ tra lại từng cái.
-
-        Args:
-            title: Tiêu đề một dòng.
-            vuln_class: Lớp lỗ hổng, một trong danh sách đóng theo OWASP API Top 10.
-            operation_key: Khoá operation mà lỗ hổng nằm ở đó.
-            verdict: phan_quyet nếu đã chứng minh, de_xuat nếu chỉ là nghi vấn.
-            description: Diễn giải ngắn.
-            differential: Khác biệt quan sát được giữa hai lần gửi.
-            request_id: Id request chứng minh.
-            response_id: Id response của request đó. **Để trống khi request chứng minh đã treo**,
-                tức không có response nào: lấy request_id của lần treo bằng evidence_timeout, và
-                trỏ control_* vào một lần gửi bình thường cùng operation. Mọi trường hợp khác đều
-                phải có response_id.
-            parameter: Tên tham số bị lợi dụng, để trống nếu lỗ hổng ở mức operation. **Không
-                dùng cho header HTTP**, header đi vào `header_lien_quan`.
-            header_lien_quan: Tên header HTTP mà finding nói về, ví dụ Server, X-Powered-By,
-                Authorization. Phải là header **có thật** trong request hoặc response bạn vừa
-                trỏ tới, code sẽ tra lại. Để trống nếu finding không nói về một header.
-            control_request_id: Id request đối chứng, cùng request chỉ đổi danh tính.
-            control_response_id: Id response của request đối chứng.
-            hieu_ung_request_id: Id request **đọc lại** cho thấy trạng thái đã đổi. Cần cho lỗ
-                hổng ghi, nơi hai response của lần ghi giống hệt nhau nên chúng không chứng minh
-                được gì. Phải là một request khác hai request trên.
-            hieu_ung_response_id: Id response của request đọc lại đó.
-            duong_dan_ngoai_dac_ta: Chỉ cho lớp INVENTORY. Method cộng đường dẫn thật mà bạn gọi
-                được nhưng đặc tả không khai, ví dụ "GET /ui/". Lúc đó operation_key là operation
-                đã khai gần nhất mà bạn suy ra đường dẫn đó từ nó.
-        """
-        payload: dict[str, Any] = {
-            "title": title,
-            "vuln_class": vuln_class,
-            "operation_key": operation_key,
-            "verdict": verdict,
-            "description": description,
-            "parameter": parameter,
-            "header_lien_quan": header_lien_quan,
-            "duong_dan_ngoai_dac_ta": duong_dan_ngoai_dac_ta,
-            "evidence": {
-                "request_id": request_id,
-                "response_id": response_id,
-                "differential": differential,
-            },
-        }
-        if control_request_id is not None:
-            payload["evidence"]["control_request_id"] = control_request_id
-        if control_response_id is not None:
-            payload["evidence"]["control_response_id"] = control_response_id
-        if hieu_ung_request_id is not None:
-            payload["evidence"]["hieu_ung_request_id"] = hieu_ung_request_id
-        if hieu_ung_response_id is not None:
-            payload["evidence"]["hieu_ung_response_id"] = hieu_ung_response_id
-
+    def _nop_va_ghi(payload: dict[str, Any]) -> str:
+        """Phần chung của hai chữ ký `submit_finding`: nộp, ghi đĩa ngay, dựng câu trả về."""
         try:
             finding = findings.submit(payload)
         except FindingRejected as exc:
@@ -446,10 +421,202 @@ def build_registry(
                 record.note(f"không ghi được {finding.id} ngay: {exc}")
 
         trung = f", trùng với {finding.duplicate_of}" if finding.duplicate_of else ""
+        them = ""
+        if finding.muc_xac_nhan:
+            them += f", {finding.muc_xac_nhan} ({finding.phep_xac_nhan})"
+        if finding.ghi_chu:
+            them += f". {finding.ghi_chu}"
         return (
             f"đã nhận {finding.id}: {finding.vuln_class} trên {finding.operation_key}, "
-            f"mức {finding.severity}, {finding.control_state}{trung}"
+            f"mức {finding.severity}, {finding.control_state}{trung}{them}"
         )
+
+    if not findings.xac_nhan_b:
+
+        @reg.tool(
+            "submit_finding",
+            "Nộp một finding kèm bằng chứng trỏ vào request thật. Với lỗ hổng **ghi**, ví dụ đổi "
+            "mật khẩu người khác, hai response của lần ghi thường giống hệt nhau nên chúng không "
+            "chứng minh được gì: gửi thêm một lần **đọc lại** cho thấy trạng thái đã đổi, rồi nộp "
+            "id của nó qua hieu_ung_request_id và hieu_ung_response_id.",
+        )
+        def submit_finding(
+            title: str,
+            vuln_class: VulnClassName,
+            operation_key: str,
+            verdict: VerdictName,
+            description: str,
+            differential: str,
+            request_id: int,
+            response_id: int | None = None,
+            parameter: str | None = None,
+            header_lien_quan: str | None = None,
+            duong_dan_ngoai_dac_ta: str | None = None,
+            control_request_id: int | None = None,
+            control_response_id: int | None = None,
+            hieu_ung_request_id: int | None = None,
+            hieu_ung_response_id: int | None = None,
+        ) -> str:
+            """Nộp finding. Mọi id phải do http_request trả về, code sẽ tra lại từng cái.
+
+            Args:
+                title: Tiêu đề một dòng.
+                vuln_class: Lớp lỗ hổng, một trong danh sách đóng theo OWASP API Top 10.
+                operation_key: Khoá operation mà lỗ hổng nằm ở đó.
+                verdict: phan_quyet nếu đã chứng minh, de_xuat nếu chỉ là nghi vấn.
+                description: Diễn giải ngắn.
+                differential: Khác biệt quan sát được giữa hai lần gửi.
+                request_id: Id request chứng minh.
+                response_id: Id response của request đó. **Để trống khi request chứng minh đã
+                    treo**, tức không có response nào: lấy request_id của lần treo bằng
+                    evidence_timeout, và trỏ control_* vào một lần gửi bình thường cùng
+                    operation. Mọi trường hợp khác đều phải có response_id.
+                parameter: Tên tham số bị lợi dụng, để trống nếu lỗ hổng ở mức operation. **Không
+                    dùng cho header HTTP**, header đi vào `header_lien_quan`.
+                header_lien_quan: Tên header HTTP mà finding nói về, ví dụ Server, X-Powered-By,
+                    Authorization. Phải là header **có thật** trong request hoặc response bạn vừa
+                    trỏ tới, code sẽ tra lại. Để trống nếu finding không nói về một header.
+                control_request_id: Id request đối chứng, cùng request chỉ đổi danh tính.
+                control_response_id: Id response của request đối chứng.
+                hieu_ung_request_id: Id request **đọc lại** cho thấy trạng thái đã đổi. Cần cho lỗ
+                    hổng ghi, nơi hai response của lần ghi giống hệt nhau nên chúng không chứng minh
+                    được gì. Phải là một request khác hai request trên.
+                hieu_ung_response_id: Id response của request đọc lại đó.
+                duong_dan_ngoai_dac_ta: Chỉ cho lớp INVENTORY. Method cộng đường dẫn thật mà bạn
+                    gọi được nhưng đặc tả không khai, ví dụ "GET /ui/". Lúc đó operation_key là
+                    operation đã khai gần nhất mà bạn suy ra đường dẫn đó từ nó.
+            """
+            payload: dict[str, Any] = {
+                "title": title,
+                "vuln_class": vuln_class,
+                "operation_key": operation_key,
+                "verdict": verdict,
+                "description": description,
+                "parameter": parameter,
+                "header_lien_quan": header_lien_quan,
+                "duong_dan_ngoai_dac_ta": duong_dan_ngoai_dac_ta,
+                "evidence": {
+                    "request_id": request_id,
+                    "response_id": response_id,
+                    "differential": differential,
+                },
+            }
+            if control_request_id is not None:
+                payload["evidence"]["control_request_id"] = control_request_id
+            if control_response_id is not None:
+                payload["evidence"]["control_response_id"] = control_response_id
+            if hieu_ung_request_id is not None:
+                payload["evidence"]["hieu_ung_request_id"] = hieu_ung_request_id
+            if hieu_ung_response_id is not None:
+                payload["evidence"]["hieu_ung_response_id"] = hieu_ung_response_id
+
+            return _nop_va_ghi(payload)
+    else:
+
+        @reg.tool(
+            "submit_finding",
+            "Nộp một finding kèm bằng chứng trỏ vào request thật. Cửa gác đọc kho và thử mọi hình "
+            "dạng bằng chứng của lớp bạn khai: `phan_quyet` chỉ nhận khi một hình dạng khớp, và "
+            "hình dạng mức sự kiện cần thêm `tien_de`. Lỗ hổng ghi cần lần đọc sau qua "
+            "hieu_ung_request_id, thao tác chỉ chạy một lần như xoá cần cả lần đọc trước qua "
+            "doc_truoc_request_id. `de_xuat` phải mang `ly_do_de_xuat`.",
+        )
+        def submit_finding(
+            title: str,
+            vuln_class: VulnClassName,
+            operation_key: str,
+            verdict: VerdictName,
+            description: str,
+            differential: str,
+            request_id: int,
+            response_id: int | None = None,
+            parameter: str | None = None,
+            header_lien_quan: str | None = None,
+            duong_dan_ngoai_dac_ta: str | None = None,
+            control_request_id: int | None = None,
+            control_response_id: int | None = None,
+            hieu_ung_request_id: int | None = None,
+            hieu_ung_response_id: int | None = None,
+            doc_truoc_request_id: int | None = None,
+            doc_truoc_response_id: int | None = None,
+            tien_de: str | None = None,
+            ly_do_de_xuat: LyDoDeXuat | None = None,
+            khoa_ky: str | None = None,
+            bo_thu_token: str | None = None,
+        ) -> str:
+            """Nộp finding. Mọi id phải do http_request trả về, code sẽ tra lại từng cái.
+
+            Args:
+                title: Tiêu đề một dòng.
+                vuln_class: Lớp lỗ hổng, một trong danh sách đóng theo OWASP API Top 10.
+                operation_key: Khoá operation mà lỗ hổng nằm ở đó.
+                verdict: phan_quyet khi khuyết tật đã quan sát thấy trên request thật, tức bằng
+                    chứng đạt một hình dạng cửa gác nhận. de_xuat khi chưa. Tác động nhỏ không
+                    phải lý do để de_xuat, nó thuộc severity.
+                description: Diễn giải ngắn, kể cả tác động mở rộng.
+                differential: Khác biệt quan sát được giữa các lần gửi.
+                request_id: Id request chứng minh.
+                response_id: Id response của request đó. Để trống chỉ khi request đã treo.
+                parameter: Tên tham số bị lợi dụng, để trống nếu lỗ hổng ở mức operation.
+                header_lien_quan: Tên header HTTP mà finding nói về, phải có thật trong lượt đó.
+                duong_dan_ngoai_dac_ta: Method cộng đường dẫn thật mà đặc tả không khai, ví dụ
+                    "GET /ui/", cho mọi lớp. operation_key là operation đã khai gần nhất. Mỗi
+                    (lớp, bề mặt) nộp một lần.
+                control_request_id: Id request đối chứng.
+                control_response_id: Id response của request đối chứng.
+                hieu_ung_request_id: Id request đọc SAU thao tác, cho thấy trạng thái đã đổi.
+                hieu_ung_response_id: Id response của lần đọc sau.
+                doc_truoc_request_id: Id request đọc TRƯỚC thao tác, cho thấy trạng thái trước.
+                doc_truoc_response_id: Id response của lần đọc trước.
+                tien_de: Một câu nói hành vi mong muốn mà máy không biết, ví dụ vai nào được gọi
+                    chức năng này. Bắt buộc khi bằng chứng chỉ đạt mức sự kiện.
+                ly_do_de_xuat: Bắt buộc khi verdict là de_xuat, một giá trị của tập đóng.
+                khoa_ky: Khoá bạn dùng để tự ký token, khi đoán ra hay đọc được nó.
+                bo_thu_token: Token của URL lấy từ tool bo_thu_url, cho SSRF.
+            """
+            payload: dict[str, Any] = {
+                "title": title,
+                "vuln_class": vuln_class,
+                "operation_key": operation_key,
+                "verdict": verdict,
+                "description": description,
+                "parameter": parameter,
+                "header_lien_quan": header_lien_quan,
+                "duong_dan_ngoai_dac_ta": duong_dan_ngoai_dac_ta,
+                "tien_de": tien_de,
+                "ly_do_de_xuat": ly_do_de_xuat,
+                "khoa_ky": khoa_ky,
+                "bo_thu_token": bo_thu_token,
+                "evidence": {
+                    "request_id": request_id,
+                    "response_id": response_id,
+                    "differential": differential,
+                },
+            }
+            for k, v in (
+                ("control_request_id", control_request_id),
+                ("control_response_id", control_response_id),
+                ("hieu_ung_request_id", hieu_ung_request_id),
+                ("hieu_ung_response_id", hieu_ung_response_id),
+                ("doc_truoc_request_id", doc_truoc_request_id),
+                ("doc_truoc_response_id", doc_truoc_response_id),
+            ):
+                if v is not None:
+                    payload["evidence"][k] = v
+            return _nop_va_ghi(payload)
+
+    if bo_thu is not None:
+
+        @reg.tool(
+            "bo_thu_url",
+            "Cấp một URL của bộ thu SSRF nằm trong mạng lab, kèm token. Đặt URL vào tham số nghi "
+            "SSRF, rồi khai token ở `bo_thu_token` khi nộp finding: cửa gác xác nhận khi bộ thu "
+            "thấy một lần gọi mang token từ máy mục tiêu trong lúc request đó chạy.",
+        )
+        def bo_thu_url() -> str:
+            """Mục 420 `DECISIONS.md`. Sandbox không tới được bộ thu, nên tự gọi thử là vô ích."""
+            url, token = bo_thu.cap_url()
+            return json.dumps({"url": url, "bo_thu_token": token}, ensure_ascii=False)
 
     if "do_phu_con_thieu" in tool_them:
 
@@ -603,9 +770,23 @@ def build_registry(
             """
             from sandbox.supervisor import SandboxError
 
+            # Trần request cho cả shell, mục 416 `DECISIONS.md`, `docs/RAO_CAN_TOOL.md` mục 2.4.
+            # Trước đó trần chỉ được kiểm trong `http_request`, nên `runs/v22-do` expensr lần 2 gửi
+            # 353 request trên trần 320 qua shell, và từ request 304 trở đi agent không còn nhận
+            # lời nhắc ngân sách nào vì lời nhắc cũng chỉ gắn vào kết quả `http_request`.
+            # Kiểm TRƯỚC khi chạy: một lệnh đang chạy thì không dừng giữa chừng được, nên một lượt
+            # `ffuf` bắt đầu sát trần vẫn có thể vượt một ít. Đó là chỗ hở còn lại.
+            if ngan_sach is not None and ngan_sach.exhausted():
+                raise ToolError(
+                    f"hết ngân sách request: đã gửi {ngan_sach.used()} trên trần "
+                    f"{ngan_sach.plan.max_requests}. Không chạy thêm lệnh nào đi tới mục tiêu. "
+                    "Nộp những finding đã chứng minh được, rồi kết thúc."
+                )
             try:
-                return str(sandbox.exec(command))
+                ket = str(sandbox.exec(command))
             except SandboxError as exc:
                 raise ToolError(str(exc)) from exc
+            nhac = ngan_sach.notice() if ngan_sach is not None else None
+            return f"{ket}\n\n{nhac}" if nhac else ket
 
     return reg

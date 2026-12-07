@@ -126,7 +126,11 @@ def _lop_da_nop(run_dir: Path) -> set[str]:
 
 
 def doc_mot_run(
-    run_dir: Path, app: str = "vampi", ban: str = "co_lo_hong", muc: str = "chat"
+    run_dir: Path,
+    app: str = "vampi",
+    ban: str = "co_lo_hong",
+    muc: str = "chat",
+    gt_path: Path | None = None,
 ) -> list[CapRun]:
     """Mọi cặp (run, dòng đáp án) của một run. Rỗng khi run không `done` hoặc không đọc được.
 
@@ -135,6 +139,9 @@ def doc_mot_run(
     358, còn mức chính cho `c=50, d=384, p = 1,23e-15`. Hai ô `a=17` và `b=0`, tức hai ô mà kết
     luận dựng trên, **giống nhau ở cả hai mức**. Ghi mặc định vào đây vì trước hôm nay cách sinh
     ra con số ấy không tra ngược được.
+
+    **`gt_path` thêm 26/11/2026, mục 405.** Mặc định là đáp án hiện hành. Truyền một bản đáp án đã
+    đóng băng khi cần dựng lại một bảng đo trên đáp án cũ, ví dụ bảng của mục 358.
     """
     if _stop_reason_cua_run(run_dir) != "done":
         return []
@@ -145,7 +152,8 @@ def doc_mot_run(
     lop_co_skill = {bang_lop[s] for s in skills if s in bang_lop}
     da_nop = _lop_da_nop(run_dir)
 
-    gt_path = GOC / "targets" / app / "ground_truth.json"
+    if gt_path is None:
+        gt_path = GOC / "targets" / app / "ground_truth.json"
     kq = cham_run(
         doc_findings(run_dir / "findings.json"),
         gt_path=gt_path,
@@ -186,12 +194,16 @@ def bang_2x2(cap: list[CapRun]) -> Bang2x2:
 
 
 def quet(
-    thu_muc: Path, app: str = "vampi", ban: str = "co_lo_hong", muc: str = "chat"
+    thu_muc: Path,
+    app: str = "vampi",
+    ban: str = "co_lo_hong",
+    muc: str = "chat",
+    gt_path: Path | None = None,
 ) -> list[CapRun]:
     """Mọi cặp của mọi run nằm dưới `thu_muc`."""
     ra: list[CapRun] = []
     for rj in sorted(thu_muc.rglob("run.json")):
-        ra.extend(doc_mot_run(rj.parent, app=app, ban=ban, muc=muc))
+        ra.extend(doc_mot_run(rj.parent, app=app, ban=ban, muc=muc, gt_path=gt_path))
     return ra
 
 

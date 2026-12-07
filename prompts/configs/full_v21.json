@@ -1,0 +1,45 @@
+{
+  "name": "full_v21",
+  "description": "Giống `full` cộng 1 khối: `v21/chon_lop_owasp`.",
+  "blocks": [
+    "role",
+    "scope",
+    "spec_reasoning",
+    "method",
+    "resource_graph",
+    "identity",
+    "differential_testing",
+    "evidence",
+    "response_misreading",
+    "closure",
+    "severity",
+    "finding_granularity",
+    "coordination",
+    "reporting",
+    "budget",
+    "budget_discipline",
+    "v21/chon_lop_owasp"
+  ],
+  "skills": [
+    "bola",
+    "broken_auth_jwt",
+    "mass_assignment",
+    "data_exposure",
+    "resource_consumption",
+    "bfla",
+    "business_flow",
+    "race_conditions",
+    "ssrf",
+    "misconfiguration",
+    "inventory",
+    "sql_injection",
+    "nosql_injection",
+    "file_upload"
+  ],
+  "frameworks": true,
+  "thay_skill": {
+    "broken_auth_jwt": "v13/broken_auth_jwt"
+  },
+  "cua_chot_truong_khong_tran": true,
+  "cua_chot_so_lan": 2
+}

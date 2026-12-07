@@ -16,9 +16,10 @@ Cần bốn thứ:
 
 1. **Đã chạy `make setup`** và đã đăng nhập Claude, xem `README.md`
 2. **Docker đang chạy**, vì agent làm việc trong một container cách ly
-3. **Mục tiêu đang chạy** và bạn có quyền kiểm thử nó. Với ba app lab có sẵn:
-   `./scripts/dung_muc_tieu.sh vampi co_lo_hong`, hoặc `./scripts/dung_lai_moi_truong.sh crapi`
-4. **File đặc tả OpenAPI 3.x** của mục tiêu, JSON hoặc YAML. Ba app lab có sẵn đặc tả trong
+3. **Mục tiêu đang chạy** và bạn có quyền kiểm thử nó. Với năm app lab có sẵn (VAmPI, crAPI, expensr,
+   Damn Vulnerable RESTaurant, DVAPI): `./scripts/dung_muc_tieu.sh vampi co_lo_hong`, hoặc
+   `./scripts/dung_lai_moi_truong.sh crapi`
+4. **File đặc tả OpenAPI 3.x** của mục tiêu, JSON hoặc YAML. Năm app lab có sẵn đặc tả trong
    `targets/<app>/`
 
 ## Giao diện web

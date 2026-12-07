@@ -44,6 +44,11 @@ from giao_dien.du_lieu import CapHttp, DuLieuRun, che_ngu_canh, doc_run, la_dict
 from giao_dien.phan_tich import Khoi, PhanTich, dich, phan_tich_agent
 from giao_dien.tri_thuc import MUC, NHAN_CO_SO, NHAN_MUC, NHAN_PHAN_QUYET, hang_muc, tri_thuc
 
+# Cấu hình prompt mà công cụ dùng khi người dùng không chọn. Đổi từ `full` sang `full_v20` ngày
+# 26/11/2026, người học chốt, mục 405 `DECISIONS.md`. Đổi tiếp sang `full_v21` ngày 29/11/2026, phụ
+# chú mục 406, sau 9 lần chạy VAmPI đều 11/11. Nhánh mốc `full` của phép đo giữ nguyên.
+CAU_HINH_MAC_DINH = "full_v21"
+
 TEN_HTML = "pentest_report.html"
 TEN_MD = "pentest_report.md"
 
@@ -146,6 +151,8 @@ class BaoCao:
     danh_tinh: tuple[str, ...]
     duong_dang_nhap: str
     request_ghi: list[tuple[str, str, int, tuple[str, ...]]]
+    # Sổ tác dụng phụ có bằng chứng, `(method, path)` sang `(request_id, lý do phá huỷ)`. Mục 407.
+    tac_dung_phu: dict[tuple[str, str], list[tuple[int, str | None]]]
     bat_dau: datetime | None
     ket_thuc: datetime | None
     stop_reason: str
@@ -535,6 +542,7 @@ def dung_bao_cao(du: DuLieuRun) -> BaoCao:
         danh_tinh=tuple(sorted(danh_tinh)),
         duong_dang_nhap=duong_dang_nhap,
         request_ghi=du.kho.request_ghi(),
+        tac_dung_phu=du.kho.bang_chung_tac_dung_phu(),
         bat_dau=du.bat_dau,
         ket_thuc=du.ket_thuc,
         stop_reason=str(du.run.get("stop_reason") or ""),
@@ -618,9 +626,10 @@ def phuong_phap(bc: BaoCao) -> tuple[str, ...]:
         "chứng. Lỗ hổng phân quyền chỉ được xác nhận khi có request đối chứng đổi đúng danh tính "
         "và code đo được khác biệt. Lỗ hổng không đạt điều kiện ấy để ở mức nghi vấn.",
     ]
-    if bc.cau_hinh and bc.cau_hinh != "full":
+    if bc.cau_hinh and bc.cau_hinh != CAU_HINH_MAC_DINH:
         ra.append(
-            f"Đợt này chạy cấu hình thí nghiệm `{bc.cau_hinh}`, khác cấu hình mặc định `full`, xem "
+            f"Đợt này chạy cấu hình `{bc.cau_hinh}`, khác cấu hình mặc định "
+            f"`{CAU_HINH_MAC_DINH}`, xem "
             f"`prompts/configs/{bc.cau_hinh}.json`."
         )
     return tuple(ra)
@@ -869,17 +878,21 @@ def in_md(bc: BaoCao) -> str:
         d.append("")
 
     d += ["## 2. Dữ liệu đợt kiểm đã ghi vào hệ thống", ""]
-    if bc.request_ghi:
+    if bc.tac_dung_phu:
         d += [
-            "Các request ghi dưới đây đã được mục tiêu chấp nhận. Nên dọn dữ liệu thử nghiệm trước "
-            "khi dùng lại môi trường.",
+            "Các request dưới đây có thể đã đổi dữ liệu của mục tiêu. Công cụ không tự dọn. "
+            "Nên dọn dữ liệu thử nghiệm trước khi dùng lại môi trường, đối chiếu từng request "
+            "bằng số thứ tự bằng chứng.",
             "",
-            "| Request | Số lần | Danh tính |",
-            "|---|---|---|",
-            *[f"| `{m} {p}` | {n} | {', '.join(dt)} |" for m, p, n, dt in bc.request_ghi],
+            "| Request | Số lần | Bằng chứng | Ghi chú |",
+            "|---|---|---|---|",
+            *[
+                f"| `{m} {p}` | {len(ds)} | {_ds_bang_chung(ds)} | {_ghi_chu_pha_huy(ds)} |"
+                for (m, p), ds in bc.tac_dung_phu.items()
+            ],
             "",
-            "Danh sách chỉ dựa vào phương thức HTTP. Một request `GET` có tác dụng phụ không có ở "
-            "đây, xem từng lỗ hổng.",
+            "Danh sách gồm mọi request ghi được mục tiêu nhận, cộng các request rơi vào rào chắn "
+            "phá huỷ kể cả `GET`. Danh sách đầy đủ ở `tac_dung_phu.json`.",
             "",
         ]
     else:
@@ -1151,19 +1164,21 @@ def in_html(bc: BaoCao) -> str:
         h.append("</table>")
 
     h.append("<h2>2. Dữ liệu đợt kiểm đã ghi vào hệ thống</h2>")
-    if bc.request_ghi:
+    if bc.tac_dung_phu:
         h += [
-            "<p>Các request ghi dưới đây đã được mục tiêu chấp nhận. Nên dọn dữ liệu thử nghiệm "
-            "trước khi dùng lại môi trường.</p>",
-            "<table><tr><th>Request</th><th>Số lần</th><th>Danh tính</th></tr>",
+            "<p>Các request dưới đây có thể đã đổi dữ liệu của mục tiêu. Công cụ không tự dọn. Nên "
+            "dọn dữ liệu thử nghiệm trước khi dùng lại môi trường, đối chiếu từng request bằng số "
+            "thứ tự bằng chứng.</p>",
+            "<table><tr><th>Request</th><th>Số lần</th><th>Bằng chứng</th><th>Ghi chú</th></tr>",
             *[
-                f"<tr><td><code>{_e(m)} {_e(p)}</code></td><td>{n}</td>"
-                f"<td>{_e(', '.join(dt))}</td></tr>"
-                for m, p, n, dt in bc.request_ghi
+                f"<tr><td><code>{_e(m)} {_e(p)}</code></td><td>{len(ds)}</td>"
+                f"<td>{_e(_ds_bang_chung(ds))}</td><td>{_e(_ghi_chu_pha_huy(ds))}</td></tr>"
+                for (m, p), ds in bc.tac_dung_phu.items()
             ],
             "</table>",
-            '<p class="phu">Danh sách chỉ dựa vào phương thức HTTP. Một request <code>GET</code> '
-            "có tác dụng phụ không có ở đây, xem từng lỗ hổng.</p>",
+            '<p class="phu">Gồm mọi request ghi được mục tiêu nhận, cộng các request rơi vào rào '
+            "chắn phá huỷ kể cả <code>GET</code>. Danh sách đầy đủ ở "
+            "<code>tac_dung_phu.json</code>.</p>",
         ]
     else:
         h.append("<p>Không có request ghi nào được mục tiêu chấp nhận.</p>")
@@ -1259,3 +1274,16 @@ def ghi_bao_cao(thu_muc: str | Path, *, goc_repo: Path | None = None) -> tuple[P
     atomic_write_text(p_html, in_html(bc))
     atomic_write_text(p_md, in_md(bc))
     return p_html, p_md, bc
+
+
+def _ds_bang_chung(ds: list[tuple[int, str | None]], toi_da: int = 12) -> str:
+    """Số thứ tự request trong kho, ví dụ `#12, #15`. Dài quá thì cắt và nói còn bao nhiêu."""
+    so = [f"#{r}" for r, _ in ds]
+    if len(so) <= toi_da:
+        return ", ".join(so)
+    return ", ".join(so[:toi_da]) + f" và {len(so) - toi_da} request khác"
+
+
+def _ghi_chu_pha_huy(ds: list[tuple[int, str | None]]) -> str:
+    ly_do = sorted({ld for _, ld in ds if ld})
+    return f"Thao tác phá huỷ: {', '.join(ly_do)}" if ly_do else ""

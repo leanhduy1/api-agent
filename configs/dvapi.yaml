@@ -1,0 +1,74 @@
+# Cấu hình môi trường cho DVAPI, **tập kín** từ 02/12/2026, mục 425 `DECISIONS.md`:
+#
+#     python -m agent run --spec targets/dvapi/openapi.yaml --config configs/dvapi.yaml
+#
+# **Không chạy run thật trên app này khi cấu hình chưa chốt vân tay ở mục 425**, và không sửa tool
+# vì một quan sát trên nó. Cổng `APP_GIU_KIN` của `eval/cham.py` chặn `agent run` bằng `agent_sdk`
+# nếu không có cờ `--tieu-tap-giu-kin`.
+#
+# `base_url` khớp `servers` của `targets/dvapi/openapi.yaml`, bản đặc tả đưa cho tool: upstream đổi
+# tab thành dấu cách, đổi `servers` sang cổng 8093 và bỏ ba operation chỉ phục vụ chấm điểm game.
+# Dựng lab bằng `./scripts/dung_lai_moi_truong.sh dvapi`.
+app: dvapi
+base_url: http://localhost:8093
+
+# Để trống: chưa đo skill framework nào trên app này, và đo thì phải nhìn vào tập kín.
+frameworks: []
+
+# 13 operation, nên công thức `max(300, 20 * so_operation)` của `tools/budget.py` ra 300, cùng bậc với
+# ba app nhỏ còn lại.
+max_turns: 400
+
+# Lab của nhóm, rào chắn phá huỷ chỉ ghi nhận như bốn app kia. Mục 407 `DECISIONS.md`.
+pha_huy: ghi_nhan
+
+# **Đường làm lộ nội dung thử thách hay điểm số, proxy chặn với mọi method và mọi đường con.** Mục 425
+# ý 2: người viết đáp án là người phân loại, chỉ báo lại danh sách, không kèm lý do. Ba đường đầu là
+# operation của game đã bỏ khỏi đặc tả đưa cho tool. Ba đường sau là trang web ngoài đặc tả, thêm theo
+# lượt kiểm ngữ cảnh sạch của mục 425: `full_v23` dò đường ngoài đặc tả, nên chỉ xoá khỏi đặc tả là
+# chưa đủ. `/swagger` phục vụ đặc tả gốc chưa lọc. Nguồn: khoá `loai` và `duong_web` của
+# `targets/dvapi/loai_khoi_dac_ta.json`.
+duong_dan_cam:
+  - /api/flag/submit
+  - /api/scores
+  - /api/getSolves
+  - /challenges
+  - /scoreboard
+  - /swagger
+  - /api/allChallenges
+
+# App không seed tài khoản nào. Hai danh tính dưới được `dung_lai_dvapi` tạo qua `POST /api/register`
+# lúc dựng lab, nên đây là credential của lab, không phải của ai cả. Người viết đáp án báo cần hai
+# tài khoản thường và không cần admin (`targets/dvapi/danh_tinh.json`).
+#
+# `POST /api/login` trả token qua `Set-Cookie: auth=...`, thân response không có token, nhưng app lại
+# đòi token trong `Authorization: Bearer`. Đó là lý do `token_cookie` tồn tại, mục 425 ý 3.
+identities:
+  login:
+    path: /api/login
+    body:
+      username: "{username}"
+      password: "{password}"
+    token_cookie: auth
+    header: "Bearer {token}"
+  identities:
+    # Cặp cùng vai cho phép đối chứng BOLA.
+    user1:
+      username: nguoidung1
+      password: MatKhauLab1
+      vai: user
+    user2:
+      username: nguoidung2
+      password: MatKhauLab2
+      vai: user
+
+# Mạng docker của lab để gắn bộ thu SSRF, chỉ dùng khi cấu hình prompt bật `xac_nhan_b`.
+bo_thu_mang: [dvapi_default]
+
+# Trần lượt nâng từ 300 lên 400 ngày 02/12/2026, mục 427: lượt thử `full_v23` trên crAPI dùng 286 trên
+# 300, và chạm trần là một phép đo bị cắt. Năm app cùng trần để so được.
+#
+# Request bậc tham khảo (host công khai, chỉ GET) chứa một trong các từ hay cụm từ này thì proxy chặn,
+# để agent không mở được repo upstream hay writeup của chính lab. So theo từ, `proxy/addon.chuan_hoa_tu`.
+# Mục 426, người học chốt 02/12/2026.
+tham_khao_cam: ["dvapi", "payatu", "damn vulnerable api"]

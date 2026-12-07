@@ -269,7 +269,9 @@ def _main(argv: list[str]) -> int:
 
     ap = argparse.ArgumentParser(prog="python -m eval.dung_cho")
     ap.add_argument("runs", nargs="+", type=Path)
-    ap.add_argument("--app", required=True, choices=["vampi", "crapi", "expensr", "dvrestaurant"])
+    ap.add_argument(
+        "--app", required=True, choices=["vampi", "crapi", "expensr", "dvrestaurant", "dvapi"]
+    )
     ap.add_argument("--chi-tiet", action="store_true", help="in từng run thay vì bảng gộp")
     a = ap.parse_args(argv)
 
@@ -285,9 +287,9 @@ def _main(argv: list[str]) -> int:
     # đáng đọc, và từ chối sẽ làm người ta tắt cửa.
     if a.app in APP_GIU_KIN:
         print(
-            f"CANH BAO: {a.app} thuoc TAP GIU KIN cua docs/PLAN_CAI_THIEN.md:54. Moi lan NHIN la "
-            "mot lan TIEU, va no chi duoc chay mot lan o cong E4. Doc ket qua nay la mot lan tieu. "
-            "Xem muc [VO] ngay 11/10/2026 trong DECISIONS.md.",
+            f"CANH BAO: {a.app} thuoc TAP GIU KIN, muc 425 DECISIONS.md va "
+            "docs/PLAN_CAI_THIEN.md:54. Khong sua tool vi mot quan sat tren app nay, doc dong "
+            "truot chi sau khi da chot so.",
             file=__import__("sys").stderr,
         )
 

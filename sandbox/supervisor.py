@@ -45,7 +45,7 @@ import logging
 import subprocess
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from types import TracebackType
 
@@ -242,7 +242,38 @@ def anh_id(image: str = DEFAULT_IMAGE, runner: Runner | None = None) -> str | No
     return s if ma == 0 and s else None
 
 
-def build_network_create_command(name: str) -> list[str]:
+# Dải mà mạng sandbox lấy /24 từ đó, mục 427 `DECISIONS.md`, đo 03/12/2026.
+#
+# Docker tự cấp dải theo bể mặc định: 172.17 tới 172.31 mỗi mạng một /16, hết thì sang
+# 192.168.0.0/16 chia /20. Máy này có 15 mạng của các việc khác chiếm đủ 172.17 tới 172.31, và từ
+# khi `dvapi_default` lấy 172.31 lúc 20 giờ 52 ngày 02/12/2026, mạng sandbox mới rơi vào
+# 192.168.0.0/20. `ufw` của máy (mục `[VỠ]` 01/11/2026) chỉ mở TCP vào host cho dải 172, nên
+# container không với tới proxy trên gateway: `make check-sandbox` đỏ 5 phép, curl qua proxy
+# `rc=28`. Đo cùng giờ: listener trên gateway của một mạng `--internal` dải 192.168.16.0/20 và dải
+# 10.213.7.0/24 đều timeout, dải 172.16.211.0/24 ra **200**. Và 172.16.0.0/16 là dải mà bể mặc
+# định của Docker không bao giờ cấp, nên nó luôn trống.
+DAI_MANG_SANDBOX = "172.16.0.0/16"
+
+
+def chon_dai_trong(da_dung: Sequence[str], dai: str = DAI_MANG_SANDBOX) -> str | None:
+    """Dải /24 đầu tiên trong `dai` không chồng lên dải nào trong `da_dung`, `None` nếu hết."""
+    import ipaddress
+
+    dung = []
+    for x in da_dung:
+        try:
+            dung.append(ipaddress.ip_network(x.strip(), strict=False))
+        except ValueError:
+            continue
+    for con in ipaddress.ip_network(dai).subnets(new_prefix=24):
+        if con.network_address.packed[-2] == 0:
+            continue
+        if not any(con.overlaps(d) for d in dung):
+            return str(con)
+    return None
+
+
+def build_network_create_command(name: str, subnet: str | None = None) -> list[str]:
     """Câu lệnh dựng mạng riêng cho một run.
 
     `--internal` là cả lý do tồn tại của hàm này. Đo ngày 30/09/2026 trên một container gắn vào
@@ -253,8 +284,13 @@ def build_network_create_command(name: str) -> list[str]:
     Trước đó chokepoint dựa vào sáu biến proxy, và một lượt đo cùng ngày chứng minh chúng chưa đủ:
     `--noproxy '*'` ra internet được và **không** vào kho bằng chứng. Biến môi trường là lời khuyên,
     mạng là hàng rào.
+
+    `subnet` khai dải tường minh, xem `DAI_MANG_SANDBOX`. `None` thì để Docker tự cấp như trước.
     """
-    return ["docker", "network", "create", "--internal", name]
+    lenh = ["docker", "network", "create", "--internal"]
+    if subnet:
+        lenh += ["--subnet", subnet]
+    return [*lenh, name]
 
 
 class SandboxNetwork:
@@ -279,8 +315,42 @@ class SandboxNetwork:
             raise SandboxError("mạng chưa dựng. Dùng nó trong khối `with`")
         return self._gateway
 
+    def _dai_da_dung(self) -> list[str]:
+        """Mọi dải của mọi mạng docker đang có. Đọc hỏng thì rỗng, và lúc đó `__enter__` vẫn thử."""
+        ma, out, _ = self._chay(["docker", "network", "ls", "-q"], timeout=START_TIMEOUT)
+        ids = out.split() if ma == 0 else []
+        if not ids:
+            return []
+        ma, out, _ = self._chay(
+            [
+                "docker",
+                "network",
+                "inspect",
+                *ids,
+                "--format",
+                "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
+            ],
+            timeout=START_TIMEOUT,
+        )
+        return out.split() if ma == 0 else []
+
     def __enter__(self) -> SandboxNetwork:
-        ma, out, err = self._chay(build_network_create_command(self.name), timeout=START_TIMEOUT)
+        # Thử tối đa ba dải: hai run dựng mạng cùng lúc có thể chọn trùng một dải trống.
+        ma, out, err = 1, "", ""
+        da_dung = self._dai_da_dung()
+        for _ in range(3):
+            dai = chon_dai_trong(da_dung)
+            ma, out, err = self._chay(
+                build_network_create_command(self.name, dai), timeout=START_TIMEOUT
+            )
+            if ma == 0 or dai is None:
+                break
+            da_dung.append(dai)
+        if ma != 0:
+            # Đường lùi: để Docker tự cấp, đúng hành vi trước 03/12/2026.
+            ma, out, err = self._chay(
+                build_network_create_command(self.name), timeout=START_TIMEOUT
+            )
         if ma != 0:
             raise SandboxError(f"không dựng được mạng {self.name!r}: {(err or out).strip()[:300]}")
         self._da_tao = True

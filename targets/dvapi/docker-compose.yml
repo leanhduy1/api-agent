@@ -1,0 +1,49 @@
+# Compose riêng của nhóm cho DVAPI, tập kín từ 02/12/2026, mục 425 `DECISIONS.md`. **KHÔNG** dùng
+# `targets/dvapi-src/docker-compose.yml`.
+#
+# Mã nguồn upstream giữ nguyên, `payatu/DVAPI` commit `bde30d2`, clone ở `targets/dvapi-src` bằng
+# sparse checkout bỏ thư mục `Solution/` (lời giải không được nằm trong cây mà phiên sửa tool đọc).
+#
+# **Bốn chỗ khác bản upstream:**
+#
+# 1. **Cổng chỉ nghe `127.0.0.1:8093`.** Upstream khai `3000:3000`, dạng ngắn đó bind `0.0.0.0`, tức
+#    app có lỗ hổng mở ra cả mạng LAN. Cổng 3000 trên máy đang là Juice Shop, nên dùng 8093, và đặc
+#    tả đưa cho tool (`targets/dvapi/openapi.yaml`) đổi `servers` theo
+# 2. **Mongo không mở cổng ra máy.** Upstream mở `27017:27017`. Agent chỉ được chạm app qua HTTP
+# 3. **Tên container riêng, `dvapi-web` và `dvapi-db`.** crAPI đã có container tên `mongodb`. Tên
+#    **service** Mongo vẫn phải là `mongodb`, vì `src/models/db.js` nối cứng tới
+#    `mongodb://mongodb:27017/dvapi`, và mạng riêng của project compose lo phần phân giải tên
+# 4. **Ghim `mongo:7`** thay cho `mongo:latest`. Dockerfile upstream vẫn `FROM node:latest` và không
+#    sửa được mà không sửa mã nguồn, nên phiên bản node ghi lại bằng digest ảnh sau mỗi lần dựng
+#
+# Không `restart: always`: một lab chết giữa run phải lộ ra là chết, không được tự sống lại trên dữ
+# liệu đã đổi. Mạng sinh ra là `dvapi_default`, khai trong `bo_thu_mang` của `configs/dvapi.yaml`.
+#
+# Dựng bằng `./scripts/dung_lai_moi_truong.sh dvapi`, đừng gọi `docker compose` tay: kịch bản đó còn
+# **quan sát** rằng app trả lời và đăng ký, đăng nhập được rồi mới báo thành công.
+name: dvapi
+
+services:
+  web:
+    build:
+      context: ../dvapi-src
+      dockerfile: Dockerfile
+    image: dvapi-nhom:bde30d2
+    container_name: dvapi-web
+    ports:
+      - target: 3000
+        published: 8093
+        host_ip: 127.0.0.1
+        protocol: tcp
+    depends_on:
+      - mongodb
+
+  mongodb:
+    # Ghim theo digest, mục 426: tag `mongo:7` trôi theo bản vá của upstream.
+    image: mongo:7@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1
+    container_name: dvapi-db
+    volumes:
+      - dvapi-db:/data/db
+
+volumes:
+  dvapi-db:

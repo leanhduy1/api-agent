@@ -1,0 +1,1 @@
+{"loai": ["post /api/flag/submit", "get /api/scores", "get /api/getSolves", "post /api/allChallenges"], "duong_web": ["/challenges", "/scoreboard", "/swagger", "/api/scores", "/api/getSolves", "/api/flag/submit", "/api/allChallenges"]}

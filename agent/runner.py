@@ -23,12 +23,14 @@ from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
 from typing import Any
 
+from agent.bo_thu import BoThu, bat_bo_thu
 from agent.canh_muc_tieu import tu_moi_truong
-from agent.cua_chot import CuaChot
+from agent.cua_chot import CuaChot, la_jwt
 from agent.doi_chieu import dem_request_lap
 from agent.record import RunMeta, RunRecord, prompt_hash
 from agent.tools import build_registry
 from backends.base import Budget, RunResult, Usage
+from proxy.pha_huy import kiem_che_do, mau_tu_spec
 from proxy.policy import TIER_REFERENCE, TIER_TARGET
 from proxy.store import EvidenceStore, phan_bo_status
 from proxy.supervisor import (
@@ -38,16 +40,18 @@ from proxy.supervisor import (
     free_port,
     host_address_for_sandbox,
 )
-from tools.budget import BudgetPlan, BudgetTracker
+from tools.budget import FLOOR, PER_OPERATION, BudgetPlan, BudgetTracker
 from tools.finding import FindingStore
 from tools.http import HttpClient
 from tools.identity import (
     HttpReply,
     IdentityManager,
+    cookie_cua,
     identities_from_dict,
     khu_token_trong_proxy_map,
 )
 from tools.prompt import (
+    KHOA_HARNESS,
     PromptConfig,
     assemble,
     expert_names,
@@ -57,6 +61,7 @@ from tools.prompt import (
     resolve_skills,
 )
 from tools.spec import Spec
+from tools.xac_nhan import BoiCanh, DanhTinh
 
 # Nguồn của request hạ tầng: đăng nhập và làm mới token. Ngân sách không đếm chúng.
 INFRA = "infra"
@@ -134,6 +139,22 @@ class RunConfig:
     # Nên cờ này **không phải một chỗ nới cho tiện**: nó đánh dấu đúng một lớp run, loại tái hiện
     # ngoài tiến trình, và nó vào `RunMeta` vì nó đổi nội dung một artifact của run.
     giu_token: bool = False
+    # Chế độ rào chắn phá huỷ của proxy, `proxy/pha_huy.py`. **Mặc định `chan`**: người chạy công
+    # cụ trên hệ thống có dữ liệu thật là người cần nó, và quên khai thì phải an toàn. Bốn lab của
+    # nhóm khai `ghi_nhan` trong `configs/<app>.yaml`, vì một số dòng đáp án chính là thao tác phá
+    # huỷ. Người học chốt 29/11/2026, mục 407 `DECISIONS.md`.
+    pha_huy: str = "chan"
+    # Khoá operation người dùng khai thêm là phá huỷ, ngoài phần suy từ đặc tả.
+    pha_huy_them: tuple[str, ...] = ()
+    # Mạng docker của lab để gắn bộ thu SSRF, mục 420 `DECISIONS.md`. Chỉ dùng khi cấu hình prompt
+    # bật `xac_nhan_b`. Rỗng thì không bật bộ thu, và finding SSRF chỉ lên được `de_xuat`.
+    bo_thu_mang: tuple[str, ...] = ()
+    # Đường dẫn mà proxy chặn với mọi method, dù nó nằm trong allowlist. Dùng cho endpoint chấm điểm
+    # của một lab dạng game, nơi agent đọc được gợi ý về lỗ hổng ngay từ mục tiêu. Mục 425 ý 2.
+    duong_dan_cam: tuple[str, ...] = ()
+    # Chuỗi mà request bậc tham khảo không được chứa, thường là tên của chính lab, để agent không
+    # mở được lời giải công bố sẵn. Mục 426, người học chốt 02/12/2026.
+    tham_khao_cam: tuple[str, ...] = ()
     # Đường dẫn file cấu hình này đọc từ, điền bởi `from_file`. Rỗng khi cấu hình dựng bằng tay,
     # ví dụ trong phép kiểm.
     #
@@ -186,6 +207,11 @@ class RunConfig:
             verifier_replay=bool(raw.get("verifier_replay", md["verifier_replay"])),
             tai_hien=bool(raw.get("tai_hien", md["tai_hien"])),
             giu_token=bool(raw.get("giu_token", md["giu_token"])),
+            pha_huy=kiem_che_do(str(raw.get("pha_huy", md["pha_huy"]))),
+            pha_huy_them=tuple(_danh_sach_chuoi(raw, "pha_huy_them", path)),
+            bo_thu_mang=tuple(_danh_sach_chuoi(raw, "bo_thu_mang", path)),
+            duong_dan_cam=tuple(_danh_sach_chuoi(raw, "duong_dan_cam", path)),
+            tham_khao_cam=tuple(_danh_sach_chuoi(raw, "tham_khao_cam", path)),
             nguon=str(path),
         )
 
@@ -214,6 +240,34 @@ def _mac_dinh() -> dict[str, Any]:
         elif f.default_factory is not MISSING:
             ra[f.name] = f.default_factory()
     return ra
+
+
+_GOC = Path(__file__).resolve().parent.parent
+
+
+def _boi_canh_xac_nhan(
+    config: RunConfig, spec: Spec, evidence: EvidenceStore, bo_thu: BoThu | None
+) -> BoiCanh:
+    """Bối cảnh cho `tools/xac_nhan.py` lúc nộp: kho, đặc tả, danh tính quản lý, bộ thu.
+
+    Mật khẩu của danh tính quản lý đi vào đây vì phép "response lộ một bí mật harness biết" cần so
+    với nó. Nó chỉ dùng để so, không in ra đâu.
+    """
+    ids = config.identities or {}
+    danh_tinh = tuple(
+        DanhTinh(str(ten), str(v.get("username", "")), str(v.get("password", "")), v.get("vai"))
+        for ten, v in (ids.get("identities") or {}).items()
+        if isinstance(v, dict)
+    )
+    login = (ids.get("login") or {}).get("path")
+    return BoiCanh(
+        kho=evidence,
+        spec=spec,
+        danh_tinh=danh_tinh,
+        login_path=str(login) if login else None,
+        bo_thu=bo_thu.doc if bo_thu is not None else None,
+        ip_loai_tru=bo_thu.ip_loai_tru if bo_thu is not None else frozenset(),
+    )
 
 
 def _danh_sach_chuoi(raw: dict[str, Any], khoa: str, path: str | Path) -> tuple[str, ...]:
@@ -323,7 +377,16 @@ def run(
     if _harness_dung_proxy(config, transport) and not nonce:
         nonce = f"nonce-{secrets.token_hex(16)}"
 
-    plan = BudgetPlan.for_operations(len(spec.operations), reserve=config.reserve)
+    # Hệ số của cấu hình prompt, mục 415. Mặc định 1 nên trần cũ giữ nguyên. Trần thật đi vào
+    # `RunMeta.max_requests` ngay dưới, và `eval/ma_tran.BAT_BIEN_GIUA_O` có trường đó, nên so một
+    # ô hệ số 2 với một ô hệ số 1 sẽ bị cảnh báo lệch, đúng như phải thế.
+    k = prompt_cfg.he_so_ngan_sach
+    plan = BudgetPlan.for_operations(
+        len(spec.operations),
+        per_operation=PER_OPERATION * k,
+        floor=FLOOR * k,
+        reserve=config.reserve,
+    )
     meta = RunMeta(
         run_id=f"{config.app}-{int(time.time())}",
         app=config.app,
@@ -353,6 +416,7 @@ def run(
         verifier_replay=config.verifier_replay,
         tai_hien=config.tai_hien,
         giu_token=config.giu_token,
+        pha_huy=config.pha_huy,
         validator_judge=config.validator_judge,
         max_turns=config.max_turns,
         # Số chuyên gia, để `RunMeta.max_turns_tong_hieu_dung` tính được trần **thật**.
@@ -367,6 +431,7 @@ def run(
         with_tools=prompt_cfg.use_tools,
         skills=skills_da_nap,
         refresh_on=tuple(config.refresh_on),
+        harness=_harness_cua(prompt_cfg, config),
     )
     record = RunRecord(out, meta)
     # Nối bộ in tiến độ vào **sổ đã ghi tăng dần**, chứ dựng một đường thứ hai. `add_finding`,
@@ -422,7 +487,22 @@ def run(
         )
         # `danh_tinh` cho `tools.finding._doc_duoc_cua_nguoi_khac`. Bảng này đã đi tới
         # `RunRecord.danh_tinh` từ trước, patch 12/10/2026 nối nó tới bộ gác finding nữa.
-        findings = FindingStore(evidence=evidence, spec=spec, danh_tinh=identities.usernames())
+        # Luật B của mục 420, chỉ khi cấu hình prompt bật `xac_nhan_b`. Bộ thu SSRF bật cùng lúc
+        # nếu `configs/<app>.yaml` khai mạng của lab, và không bật khi chạy bằng transport giả.
+        bo_thu = None
+        boi_canh = None
+        if prompt_cfg.xac_nhan_b:
+            if config.bo_thu_mang and transport is None:
+                bo_thu = stack.enter_context(bat_bo_thu(config.bo_thu_mang, _GOC, out))
+            boi_canh = _boi_canh_xac_nhan(config, spec, evidence, bo_thu)
+        findings = FindingStore(
+            evidence=evidence,
+            spec=spec,
+            danh_tinh=identities.usernames(),
+            xac_nhan_b=prompt_cfg.xac_nhan_b,
+            boi_canh=boi_canh,
+            cua_gac=prompt_cfg.cua_gac,
+        )
         # Truyền `record` vào để tool `submit_finding` ghi ra đĩa **ngay**. Trước đó việc ghi
         # chỉ xảy ra trong khối `finally`, nên lời hứa "ghi ngay sau mỗi finding" không được
         # cài đặt và một lần kill ở phút 39 là mất sạch.
@@ -445,6 +525,8 @@ def run(
             sandbox,
             tool_them=prompt_cfg.tool_them,
             canh_muc_tieu=canh,
+            ngan_sach=tracker,
+            bo_thu=bo_thu,
         )
         # Vân tay **sổ tool đã dựng**, không phải `prompt_cfg.tool_them` đã khai. Đây là trường
         # duy nhất trong `run.json` phân biệt được hai nhánh của trục tool, và nó thiếu đúng vào
@@ -482,7 +564,16 @@ def run(
             # `False`, nên nhánh mốc và 12 ô `no_*` không đổi một byte hành vi.
             dem_rieng_chuyen_gia=prompt_cfg.cua_chot_dem_rieng_chuyen_gia,
             truong_khong_tran=prompt_cfg.cua_chot_truong_khong_tran,
+            # Hai điều kiện mục 413, mặc định tắt. `token_la_jwt` đọc token **đang giữ** của các
+            # danh tính, không đọc đáp án.
+            chu_ky_jwt=prompt_cfg.cua_chot_chu_ky_jwt,
+            token_la_jwt=lambda: any(la_jwt(t) for t in identities.secrets()),
+            trang_thai=prompt_cfg.cua_chot_trang_thai,
+            ngoai_dac_ta=prompt_cfg.cua_chot_ngoai_dac_ta,
         )
+        # Ô "AI trần", mục 424 ý 3b: không gắn cửa chốt. Backend đọc `None` là không có hook `Stop`.
+        if not prompt_cfg.cua_chot:
+            registry.cua_chot = None
 
         if config.identities:
             # Đăng nhập hết trước khi run bắt đầu, để addon proxy biết đủ token ngay từ
@@ -533,7 +624,9 @@ def run(
         finally:
             if canh is not None:
                 record.ghi_hoi_sinh(canh.su_kien())
-            record.ghi_cua_chot(registry.cua_chot.tom_tat())
+            record.ghi_cua_chot(
+                registry.cua_chot.tom_tat() if registry.cua_chot is not None else {"tat": True}
+            )
             http.close()
             # Hạ proxy **trước** khi đếm lần cuối. Còn sống thì nó còn ghi được, nên một
             # request do shell bắn nền có thể rơi vào kho bằng chứng sau lúc đếm, và
@@ -617,6 +710,11 @@ def run(
                 # Không để một lỗi ở đây giết cả run: tới đây findings đã ghi ra đĩa rồi, và
                 # ma trận dựng lại được từ `evidence.sqlite` bất cứ lúc nào.
                 record.note(f"không dựng được ma trận độ phủ: {exc}")
+            # Sổ tác dụng phụ, mục 407 `DECISIONS.md`: không tự dọn, chỉ liệt kê có bằng chứng.
+            try:
+                record.luu_tac_dung_phu(evidence)
+            except Exception as exc:
+                record.note(f"không ghi được sổ tác dụng phụ: {exc}")
             # Số lần gửi lại, đọc từ **sổ trên đĩa** sau khi `gan_agent_id` đã chạy, vì cột
             # chéo agent cần nhãn agent. Đọc lại từ đĩa chứ giữ sổ trong bộ nhớ, cùng lý do với
             # `_quet_dap_an`: sổ là thứ có thật trên đĩa.
@@ -1075,6 +1173,13 @@ def _mo_proxy(
         servers=spec.servers,
         identities_path=out / "identities.json",
         source_nonce=nonce,
+        pha_huy=config.pha_huy,
+        mau_pha_huy=tuple(
+            (m.method, m.path, m.ly_do)
+            for m in mau_tu_spec(spec.operations, config.pha_huy_them, spec._doc)
+        ),
+        duong_dan_cam=config.duong_dan_cam,
+        tham_khao_cam=config.tham_khao_cam,
     )
     proxy = stack.enter_context(ProxyProcess(_ROOT, settings, log_path=out / "mitmdump.log"))
     record.note(f"harness dựng mitmdump ở {proxy.url}, nhật ký ở mitmdump.log")
@@ -1119,7 +1224,11 @@ def _login_sender(
                 payload = resp.json()
             except ValueError:
                 payload = {}
-            return HttpReply(status=resp.status_code, json=payload)
+            return HttpReply(
+                status=resp.status_code,
+                json=payload if isinstance(payload, dict) else {},
+                cookies=cookie_cua(resp.cookies.jar),
+            )
 
     return sender
 
@@ -1177,6 +1286,19 @@ class RunDangChay:
         if self._f is not None:
             self._f.close()
             self._f = None
+
+
+def _harness_cua(cfg: PromptConfig, config: RunConfig) -> dict[str, Any]:
+    """Cờ harness của lần chạy, ghi vào `RunMeta.harness`.
+
+    Đọc từ cấu hình đã nạp, kể cả cờ kế thừa qua `harness_tu`, nên giá trị là giá trị **có hiệu
+    lực** chứ không phải giá trị khai trong file.
+    """
+    out: dict[str, Any] = {k: getattr(cfg, k) for k in (*KHOA_HARNESS, "cua_gac", "cua_chot")}
+    out["tool_them"] = list(cfg.tool_them)
+    out["duong_dan_cam"] = list(config.duong_dan_cam)
+    out["tham_khao_cam"] = list(config.tham_khao_cam)
+    return out
 
 
 def _prompt_chuyen_gia(cfg: PromptConfig, frameworks: Sequence[str]) -> dict[str, str]:

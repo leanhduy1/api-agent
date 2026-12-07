@@ -45,9 +45,11 @@ from tools.spec import Spec
 # Tên trường trong `ground_truth.json`.
 TRUONG = "be_mat_ngoai_dac_ta"
 
-# Lớp nào được khai bề mặt. **Phải bằng** tập lớp mà `tools/finding.py` cho khai
+# Lớp nào đáp án được khai bề mặt. **Phải nằm trong** tập lớp mà `tools/finding.py` cho khai
 # `duong_dan_ngoai_dac_ta`, kiểm bằng hành vi ở
-# `tests/test_cham_be_mat.py::TestTapLopKhopVoiCuaNop`.
+# `tests/test_cham_be_mat.py::TestTapLopKhopVoiCuaNop`. Tới 02/12/2026 hai tập bằng nhau. Từ mục
+# 423 cửa nộp nhận mọi lớp, còn tập này giữ nguyên, nên finding lớp khác ngoài đặc tả chấm theo
+# operation neo như dòng đáp án của nó ghi.
 LOP_CO_BE_MAT = frozenset({"INVENTORY"})
 
 # Tiền tố của phần operation trong khoá bề mặt. Không operation_key nào của bốn đặc tả bắt đầu bằng

@@ -112,6 +112,11 @@ main() {
   fi
   [ $# -eq 2 ] || { echo "dung: $0 <app> <co_lo_hong|da_va>, hoac $0 --ha <app>" >&2; return 2; }
   local app="$1" ban="$2" port
+  # Bộ thu SSRF của một run bị giết giữa chừng còn gắn vào mạng lab, và `docker compose down` của
+  # `dung_lai_moi_truong.sh` không gỡ được một mạng còn container lạ. Gỡ nó trước. Mục 420.
+  # Chỉ gỡ bộ thu mang tên trong `BO_THU_TEN` của luồng này, không đụng bộ thu của luồng chạy song
+  # song khác, mục 432.
+  "$ROOT/scripts/bo_thu.sh" xuong >/dev/null 2>&1 || true
   port="$(cong_cua "$app")" || return 1
   echo "=== $app ban $ban o cong $port ==="
   case "$app" in
@@ -146,6 +151,16 @@ main() {
       fi
       mt_bao "dvrestaurant: base_url khop cong compose, giao cho dung_lai_moi_truong.sh"
       "$ROOT/scripts/dung_lai_moi_truong.sh" dvrestaurant
+      ;;
+    dvapi)
+      # Tap kin tu 02/12/2026, muc 425. Upstream chi co mot ban, nen `--ban da_va` phai tu choi,
+      # cung ly do voi crapi va dvrestaurant o tren.
+      if [ "$ban" != co_lo_hong ]; then
+        mt_hong "dvapi khong co ban da va. Mot ma tran --ban $ban tren app nay se do ban CO LO HONG ma cham theo $ban"
+        return 1
+      fi
+      mt_bao "dvapi: base_url khop cong compose, giao cho dung_lai_moi_truong.sh"
+      "$ROOT/scripts/dung_lai_moi_truong.sh" dvapi
       ;;
     *)
       # expensr dựng bằng `docker compose` của chính nó, và `base_url` đã khớp cổng compose sẵn,

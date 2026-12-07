@@ -90,7 +90,10 @@ NGUONG = {
 #
 # Hằng này phải đi **lên** theo số đo, không bao giờ đi xuống bằng phỏng đoán: nó là câu trả lời cho
 # "mức cao nhất ta BIẾT là còn chạy được", nên hạ nó xuống là tuyên một chỗ hỏng chưa thấy.
-SEVEN_DAY_CAO_NHAT_VAN_CHAY = 0.96
+#
+# **0,98 từ đợt đo n=5 của mục 427, 03/12/2026**: các run cuối của `runs/cuoi` còn `done` ở mức đó.
+# `tests/test_truoc_khi_chay.py` đỏ ngày 05/12/2026 vì hằng còn ghi 0,96, nên nâng theo số đo.
+SEVEN_DAY_CAO_NHAT_VAN_CHAY = 0.98
 # Mức tiêu `seven_day` **mỗi run**, đo 12/11/2026 trên **45** run có sự kiện `seven_day`: trung
 # bình 0,0111, trung vị 0,0100, lớn nhất 0,0200.
 #
